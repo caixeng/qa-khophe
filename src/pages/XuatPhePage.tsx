@@ -282,66 +282,66 @@ export const XuatPhePage: React.FC<XuatPhePageProps> = ({ actionRef }) => {
   return (
     <div className="space-y-2.5 sm:space-y-5 animate-fade-in">
       {/* Summary Stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
-        <div className="card p-2.5 sm:p-4 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-xl sm:rounded-2xl flex items-center space-x-2 sm:space-x-4 min-w-0">
-          <div className="p-1.5 sm:p-3 rounded-lg sm:rounded-xl bg-blue-500/10 text-blue-500 shrink-0">
-            <Truck className="w-3.5 h-3.5 sm:w-6 sm:h-6" />
-          </div>
-          <div className="min-w-0 flex-1">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
+        <div className="card p-2.5 sm:p-3 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-xl sm:rounded-2xl min-w-0">
+          <div className="flex items-center justify-between gap-1.5 mb-1">
             <p className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-[var(--text-muted)] truncate">
               Tổng khối lượng xuất
             </p>
-            <p className="text-xs sm:text-xl font-mono font-black leading-tight text-[var(--text-primary)] truncate">
-              {formatKg(stats.totalKg)}
-            </p>
+            <div className="p-1.5 rounded-lg bg-blue-500/10 text-blue-500 shrink-0">
+              <Truck className="w-3.5 h-3.5" />
+            </div>
           </div>
+          <p className="text-sm sm:text-base lg:text-[16px] xl:text-lg font-mono font-black leading-tight tracking-tight text-[var(--text-primary)] whitespace-nowrap">
+            {formatKg(stats.totalKg)}
+          </p>
         </div>
 
-        <div className="card p-2.5 sm:p-4 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-xl sm:rounded-2xl flex items-center space-x-2 sm:space-x-4 min-w-0">
-          <div className="p-1.5 sm:p-3 rounded-lg sm:rounded-xl bg-amber-500/10 text-amber-500 shrink-0">
-            <Package className="w-3.5 h-3.5 sm:w-6 sm:h-6" />
-          </div>
-          <div className="min-w-0 flex-1">
+        <div className="card p-2.5 sm:p-3 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-xl sm:rounded-2xl min-w-0">
+          <div className="flex items-center justify-between gap-1.5 mb-1">
             <p className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-[var(--text-muted)] truncate">
               Tổng số bao xuất
             </p>
-            <p className="text-xs sm:text-xl font-mono font-black leading-tight text-[var(--text-primary)] truncate">
-              {stats.totalBags} bao
-            </p>
+            <div className="p-1.5 rounded-lg bg-amber-500/10 text-amber-500 shrink-0">
+              <Package className="w-3.5 h-3.5" />
+            </div>
           </div>
+          <p className="text-sm sm:text-base lg:text-[16px] xl:text-lg font-mono font-black leading-tight tracking-tight text-[var(--text-primary)] whitespace-nowrap">
+            {stats.totalBags} bao
+          </p>
         </div>
 
-        <div className="card p-2.5 sm:p-4 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-xl sm:rounded-2xl flex items-center space-x-2 sm:space-x-4 min-w-0">
-          <div className="p-1.5 sm:p-3 rounded-lg sm:rounded-xl bg-emerald-500/10 text-emerald-500 shrink-0">
-            <TrendingUp className="w-3.5 h-3.5 sm:w-6 sm:h-6" />
-          </div>
-          <div className="min-w-0 flex-1">
+        <div className="card p-2.5 sm:p-3 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-xl sm:rounded-2xl min-w-0">
+          <div className="flex items-center justify-between gap-1.5 mb-1">
             <p className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-[var(--text-muted)] truncate">
               Doanh thu xuất phế
             </p>
-            <p className="text-xs sm:text-xl font-mono font-black leading-tight text-emerald-600 truncate">
-              {formatTien(stats.totalRevenue)}
-            </p>
+            <div className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-500 shrink-0">
+              <TrendingUp className="w-3.5 h-3.5" />
+            </div>
           </div>
+          <p className="text-sm sm:text-base lg:text-[16px] xl:text-lg font-mono font-black leading-tight tracking-tight text-emerald-600 whitespace-nowrap">
+            {formatTien(stats.totalRevenue)}
+          </p>
         </div>
 
-        <div className="card p-2.5 sm:p-4 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-xl sm:rounded-2xl flex items-center space-x-2 sm:space-x-4 min-w-0">
-          <div className="p-1.5 sm:p-3 rounded-lg sm:rounded-xl bg-rose-500/10 text-rose-500 shrink-0">
-            <DollarSign className="w-3.5 h-3.5 sm:w-6 sm:h-6" />
-          </div>
-          <div className="min-w-0 flex-1">
+        <div className="card p-2.5 sm:p-3 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-xl sm:rounded-2xl min-w-0">
+          <div className="flex items-center justify-between gap-1.5 mb-1">
             <p className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-[var(--text-muted)] truncate">
               Chưa thu (Công nợ)
             </p>
-            <p className="text-xs sm:text-xl font-mono font-black leading-tight text-rose-600 truncate">
-              {formatTien(stats.unpaidAmount)}
-            </p>
+            <div className="p-1.5 rounded-lg bg-rose-500/10 text-rose-500 shrink-0">
+              <DollarSign className="w-3.5 h-3.5" />
+            </div>
           </div>
+          <p className="text-sm sm:text-base lg:text-[16px] xl:text-lg font-mono font-black leading-tight tracking-tight text-rose-600 whitespace-nowrap">
+            {formatTien(stats.unpaidAmount)}
+          </p>
         </div>
       </div>
 
       {/* Table Toolbar */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2 bg-[var(--bg-surface)] p-2 rounded-xl border border-[var(--border-color)] shadow-2xs">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2 bg-[var(--bg-surface)] p-2 rounded-xl border border-[var(--border-color)] shadow-2xs">
         <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
           <button
             type="button"

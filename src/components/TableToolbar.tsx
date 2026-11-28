@@ -56,7 +56,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
         className,
       )}
     >
-      <div className="flex items-center gap-2 w-full sm:max-w-md flex-1">
+      <div className="flex items-center gap-2 w-full sm:max-w-xl lg:max-w-2xl flex-1">
         <div role="search" className="relative flex-1 min-w-0">
           <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
             <Search className="h-3.5 w-3.5 text-[var(--text-muted)]" />

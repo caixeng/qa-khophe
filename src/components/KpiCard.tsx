@@ -56,53 +56,51 @@ export const KpiCard: React.FC<KpiCardProps> = ({
     <div
       role="region"
       aria-label={title}
-      className={cn('card kpi-card p-3 sm:p-4 lg:p-5 relative overflow-hidden animate-fade-in-up', className)}
+      className={cn('card kpi-card p-2.5 sm:p-3.5 xl:p-4 relative overflow-hidden animate-fade-in-up', className)}
     >
-      <div className="flex justify-between items-start gap-2">
-        <div className="min-w-0">
-          <p className="text-[11px] sm:text-xs font-semibold text-[var(--text-muted)] mb-1 leading-snug truncate">
-            {title}
-          </p>
-          <h3 className="text-sm sm:text-xl lg:text-2xl leading-tight font-bold tabular-nums tracking-tight text-[var(--text-primary)] whitespace-nowrap truncate">
-            {value}
-          </h3>
-
-          {subtitle && (
-            <p className="text-[10px] sm:text-xs text-[var(--text-muted)] mt-1 line-clamp-1">{subtitle}</p>
-          )}
-
-          {trendVal !== null && (
-            <div
-              className={cn(
-                'flex items-center text-[10px] sm:text-xs font-medium mt-1',
-                isPos ? 'text-emerald-600' : 'text-rose-600',
-              )}
-            >
-              {signedTrend >= 0 ? (
-                <ArrowUpRight className="w-3 h-3 mr-0.5 shrink-0" />
-              ) : (
-                <ArrowDownRight className="w-3 h-3 mr-0.5 shrink-0" />
-              )}
-              <span className="truncate">
-                {trendVal}% {trendLabel}
-              </span>
-            </div>
-          )}
-        </div>
-
+      <div className="flex items-center justify-between gap-1.5 mb-1">
+        <p className="text-[11px] sm:text-xs font-semibold text-[var(--text-muted)] leading-snug truncate">
+          {title}
+        </p>
         <div
           className={cn(
-            'kpi-icon p-1.5 sm:p-2.5 rounded-lg sm:rounded-xl flex items-center justify-center shrink-0',
+            'kpi-icon p-1.5 rounded-lg flex items-center justify-center shrink-0',
             iconBgMap[color],
           )}
         >
           {React.isValidElement(Icon) ? (
             Icon
           ) : Icon ? (
-            <Icon className={cn('w-3.5 h-3.5 sm:w-5 sm:h-5', colorMap[color].split(' ')[1])} />
+            <Icon className={cn('w-3.5 h-3.5 sm:w-4 sm:h-4', colorMap[color].split(' ')[1])} />
           ) : null}
         </div>
       </div>
+
+      <h3 className="text-sm sm:text-base lg:text-[17px] xl:text-xl leading-tight font-extrabold tabular-nums tracking-tight text-[var(--text-primary)] whitespace-nowrap">
+        {value}
+      </h3>
+
+      {subtitle && (
+        <p className="text-[10px] sm:text-[11px] text-[var(--text-muted)] mt-1 line-clamp-1">{subtitle}</p>
+      )}
+
+      {trendVal !== null && (
+        <div
+          className={cn(
+            'flex items-center text-[10px] sm:text-xs font-medium mt-1',
+            isPos ? 'text-emerald-600' : 'text-rose-600',
+          )}
+        >
+          {signedTrend >= 0 ? (
+            <ArrowUpRight className="w-3 h-3 mr-0.5 shrink-0" />
+          ) : (
+            <ArrowDownRight className="w-3 h-3 mr-0.5 shrink-0" />
+          )}
+          <span className="truncate">
+            {trendVal}% {trendLabel}
+          </span>
+        </div>
+      )}
     </div>
   );
 };

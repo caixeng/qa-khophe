@@ -311,61 +311,61 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
         </div>
       )}
       {/* Summary Stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
-        <div className="card p-2.5 sm:p-4 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-xl sm:rounded-2xl flex items-center space-x-2 sm:space-x-4 min-w-0">
-          <div className="p-1.5 sm:p-3 rounded-lg sm:rounded-xl bg-amber-500/10 text-amber-500 shrink-0">
-            <Scissors className="w-3.5 h-3.5 sm:w-6 sm:h-6" />
-          </div>
-          <div className="min-w-0 flex-1">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
+        <div className="card p-2.5 sm:p-3 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-xl sm:rounded-2xl min-w-0">
+          <div className="flex items-center justify-between gap-1.5 mb-1">
             <p className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-[var(--text-muted)] truncate">
               Tổng xay trong kỳ
             </p>
-            <p className="text-xs sm:text-xl font-mono font-black leading-tight text-[var(--text-primary)] truncate">
-              {formatKg(stats.totalInput)}
-            </p>
+            <div className="p-1.5 rounded-lg bg-amber-500/10 text-amber-500 shrink-0">
+              <Scissors className="w-3.5 h-3.5" />
+            </div>
           </div>
+          <p className="text-sm sm:text-base lg:text-[16px] xl:text-lg font-mono font-black leading-tight tracking-tight text-[var(--text-primary)] whitespace-nowrap">
+            {formatKg(stats.totalInput)}
+          </p>
         </div>
 
-        <div className="card p-2.5 sm:p-4 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-xl sm:rounded-2xl flex items-center space-x-2 sm:space-x-4 min-w-0">
-          <div className="p-1.5 sm:p-3 rounded-lg sm:rounded-xl bg-emerald-500/10 text-emerald-500 shrink-0">
-            <Factory className="w-3.5 h-3.5 sm:w-6 sm:h-6" />
-          </div>
-          <div className="min-w-0 flex-1">
+        <div className="card p-2.5 sm:p-3 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-xl sm:rounded-2xl min-w-0">
+          <div className="flex items-center justify-between gap-1.5 mb-1">
             <p className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-[var(--text-muted)] truncate">
               Đầu ra thành phẩm
             </p>
-            <p className="text-xs sm:text-xl font-mono font-black leading-tight text-emerald-600 truncate">
-              {formatKg(stats.totalOutput)}
-            </p>
+            <div className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-500 shrink-0">
+              <Factory className="w-3.5 h-3.5" />
+            </div>
           </div>
+          <p className="text-sm sm:text-base lg:text-[16px] xl:text-lg font-mono font-black leading-tight tracking-tight text-emerald-600 whitespace-nowrap">
+            {formatKg(stats.totalOutput)}
+          </p>
         </div>
 
-        <div className="card p-2.5 sm:p-4 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-xl sm:rounded-2xl flex items-center space-x-2 sm:space-x-4 min-w-0">
-          <div className="p-1.5 sm:p-3 rounded-lg sm:rounded-xl bg-rose-500/10 text-rose-500 shrink-0">
-            <TrendingDown className="w-3.5 h-3.5 sm:w-6 sm:h-6" />
-          </div>
-          <div className="min-w-0 flex-1">
+        <div className="card p-2.5 sm:p-3 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-xl sm:rounded-2xl min-w-0">
+          <div className="flex items-center justify-between gap-1.5 mb-1">
             <p className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-[var(--text-muted)] truncate">
               Tổng hao hụt
             </p>
-            <p className="text-xs sm:text-xl font-mono font-black leading-tight text-rose-600 truncate">
-              {formatKg(stats.totalLossKg)}
-            </p>
+            <div className="p-1.5 rounded-lg bg-rose-500/10 text-rose-500 shrink-0">
+              <TrendingDown className="w-3.5 h-3.5" />
+            </div>
           </div>
+          <p className="text-sm sm:text-base lg:text-[16px] xl:text-lg font-mono font-black leading-tight tracking-tight text-rose-600 whitespace-nowrap">
+            {formatKg(stats.totalLossKg)}
+          </p>
         </div>
 
-        <div className="card p-2.5 sm:p-4 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-xl sm:rounded-2xl flex items-center space-x-2 sm:space-x-4 min-w-0">
-          <div className="p-1.5 sm:p-3 rounded-lg sm:rounded-xl bg-[var(--primary-500)]/10 text-[var(--primary-500)] shrink-0">
-            <Scissors className="w-3.5 h-3.5 sm:w-6 sm:h-6" />
-          </div>
-          <div className="min-w-0 flex-1">
+        <div className="card p-2.5 sm:p-3 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-xl sm:rounded-2xl min-w-0">
+          <div className="flex items-center justify-between gap-1.5 mb-1">
             <p className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-[var(--text-muted)] truncate">
               % Hao hụt trung bình
             </p>
-            <p className="text-xs sm:text-xl font-mono font-black leading-tight text-[var(--primary-500)] truncate">
-              {formatPhanTram(stats.avgLossPct)}
-            </p>
+            <div className="p-1.5 rounded-lg bg-[var(--primary-500)]/10 text-[var(--primary-500)] shrink-0">
+              <Scissors className="w-3.5 h-3.5" />
+            </div>
           </div>
+          <p className="text-sm sm:text-base lg:text-[16px] xl:text-lg font-mono font-black leading-tight tracking-tight text-[var(--primary-500)] whitespace-nowrap">
+            {formatPhanTram(stats.avgLossPct)}
+          </p>
         </div>
       </div>
 

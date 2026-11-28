@@ -33,11 +33,11 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
   return (
     <aside
       className={cn(
-        'app-sidebar hidden lg:flex flex-col shrink-0 transition-all duration-300 z-20 relative',
-        collapsed ? 'w-[76px]' : 'w-[256px]',
+        'app-sidebar hidden lg:flex flex-col shrink-0 transition-all duration-300 z-40 relative',
+        collapsed ? 'w-[72px]' : 'w-[228px] xl:w-[256px]',
       )}
     >
-      <div className="sidebar-brand flex items-center justify-between h-[76px] px-5">
+      <div className="sidebar-brand flex items-center justify-between h-[64px] xl:h-[76px] px-4 xl:px-5">
         <div className="flex items-center gap-3 overflow-hidden">
           <div className="w-10 h-10 rounded-xl p-0.5 shrink-0 overflow-hidden border border-white/20">
             <img

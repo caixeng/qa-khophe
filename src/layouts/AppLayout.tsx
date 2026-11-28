@@ -80,7 +80,7 @@ export const AppLayout = () => {
         <MobileHeader onOpenSearch={() => setSearchOpen(true)} />
 
         {/* DESKTOP HEADER (lg+) */}
-        <header className="app-topbar hidden lg:flex h-[76px] shrink-0 items-center justify-between px-8 border-b border-[var(--border-color)] z-30">
+        <header className="app-topbar hidden lg:flex h-[64px] xl:h-[76px] shrink-0 items-center justify-between px-4 xl:px-8 border-b border-[var(--border-color)] z-30">
           <div className="flex items-center">
             <Breadcrumb />
           </div>
@@ -106,7 +106,7 @@ export const AppLayout = () => {
         {/* SCROLLABLE OUTLET */}
         <main
           id="main-content"
-          className="mobile-scroll-area flex-1 overflow-y-auto py-3 px-3 sm:px-4 lg:px-8 lg:py-7 pb-8"
+          className="mobile-scroll-area flex-1 overflow-y-auto py-3 px-3 sm:px-4 lg:px-4 xl:px-8 lg:py-4 xl:py-7 pb-8"
         >
           <div className="w-full max-w-[1680px] mx-auto">
             <Suspense fallback={<PageLoadingSkeleton />}>

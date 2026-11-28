@@ -414,66 +414,66 @@ export const NhapPhePage: React.FC<NhapPhePageProps> = ({ actionRef }) => {
   return (
     <div className="space-y-2.5 sm:space-y-4 animate-fade-in">
       {/* Summary KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
-        <div className="card p-2.5 sm:p-4 flex items-center space-x-2 sm:space-x-4 bg-[var(--bg-surface)] min-w-0">
-          <div className="flex h-8 w-8 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-lg sm:rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-200 dark:bg-emerald-950/40 dark:border-emerald-800">
-            <Package className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-[10px] sm:text-xs text-[var(--text-muted)] font-bold uppercase truncate">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
+        <div className="card p-2.5 sm:p-3 bg-[var(--bg-surface)] min-w-0">
+          <div className="flex items-center justify-between gap-1.5 mb-1">
+            <p className="text-[10px] sm:text-[11px] text-[var(--text-muted)] font-bold uppercase truncate">
               Tổng nhập trong kỳ
             </p>
-            <p className="text-xs sm:text-xl font-black font-mono leading-tight text-[var(--text-primary)] truncate">
-              {formatKg(stats.totalKg)}
-            </p>
+            <div className="flex h-6 w-6 sm:h-7 sm:w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-200 dark:bg-emerald-950/40 dark:border-emerald-800">
+              <Package className="w-3.5 h-3.5" />
+            </div>
           </div>
+          <p className="text-sm sm:text-base lg:text-[16px] xl:text-lg font-black font-mono leading-tight tracking-tight text-[var(--text-primary)] whitespace-nowrap">
+            {formatKg(stats.totalKg)}
+          </p>
         </div>
 
-        <div className="card p-2.5 sm:p-4 flex items-center space-x-2 sm:space-x-4 bg-[var(--bg-surface)] min-w-0">
-          <div className="flex h-8 w-8 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-lg sm:rounded-2xl bg-blue-50 text-blue-600 border border-blue-200 dark:bg-blue-950/40 dark:border-blue-800">
-            <Truck className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-[10px] sm:text-xs text-[var(--text-muted)] font-bold uppercase truncate">
+        <div className="card p-2.5 sm:p-3 bg-[var(--bg-surface)] min-w-0">
+          <div className="flex items-center justify-between gap-1.5 mb-1">
+            <p className="text-[10px] sm:text-[11px] text-[var(--text-muted)] font-bold uppercase truncate">
               Số chuyến thu gom
             </p>
-            <p className="text-xs sm:text-xl font-black font-mono leading-tight text-[var(--text-primary)] truncate">
-              {stats.totalLots} chuyến
-            </p>
+            <div className="flex h-6 w-6 sm:h-7 sm:w-7 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 border border-blue-200 dark:bg-blue-950/40 dark:border-blue-800">
+              <Truck className="w-3.5 h-3.5" />
+            </div>
           </div>
+          <p className="text-sm sm:text-base lg:text-[16px] xl:text-lg font-black font-mono leading-tight tracking-tight text-[var(--text-primary)] whitespace-nowrap">
+            {stats.totalLots} chuyến
+          </p>
         </div>
 
-        <div className="card p-2.5 sm:p-4 flex items-center space-x-2 sm:space-x-4 bg-[var(--bg-surface)] min-w-0">
-          <div className="flex h-8 w-8 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-lg sm:rounded-2xl bg-amber-50 text-amber-600 border border-amber-200 dark:bg-amber-950/40 dark:border-amber-800">
-            <Clock className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-[10px] sm:text-xs text-[var(--text-muted)] font-bold uppercase truncate">
+        <div className="card p-2.5 sm:p-3 bg-[var(--bg-surface)] min-w-0">
+          <div className="flex items-center justify-between gap-1.5 mb-1">
+            <p className="text-[10px] sm:text-[11px] text-[var(--text-muted)] font-bold uppercase truncate">
               Chờ đưa vào xay
             </p>
-            <p className="text-xs sm:text-xl font-black font-mono leading-tight text-amber-600 truncate">
-              {stats.pendingLots} lô
-            </p>
+            <div className="flex h-6 w-6 sm:h-7 sm:w-7 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600 border border-amber-200 dark:bg-amber-950/40 dark:border-amber-800">
+              <Clock className="w-3.5 h-3.5" />
+            </div>
           </div>
+          <p className="text-sm sm:text-base lg:text-[16px] xl:text-lg font-black font-mono leading-tight tracking-tight text-amber-600 whitespace-nowrap">
+            {stats.pendingLots} lô
+          </p>
         </div>
 
-        <div className="card p-2.5 sm:p-4 flex items-center space-x-2 sm:space-x-4 bg-[var(--bg-surface)] min-w-0">
-          <div className="flex h-8 w-8 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-lg sm:rounded-2xl bg-rose-50 text-rose-600 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-800">
-            <DollarSign className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-[10px] sm:text-xs text-[var(--text-muted)] font-bold uppercase truncate">
+        <div className="card p-2.5 sm:p-3 bg-[var(--bg-surface)] min-w-0">
+          <div className="flex items-center justify-between gap-1.5 mb-1">
+            <p className="text-[10px] sm:text-[11px] text-[var(--text-muted)] font-bold uppercase truncate">
               Chưa thanh toán
             </p>
-            <p className="text-xs sm:text-xl font-black font-mono leading-tight text-rose-600 truncate">
-              {formatTien(stats.unpaidAmount)}
-            </p>
+            <div className="flex h-6 w-6 sm:h-7 sm:w-7 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-600 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-800">
+              <DollarSign className="w-3.5 h-3.5" />
+            </div>
           </div>
+          <p className="text-sm sm:text-base lg:text-[16px] xl:text-lg font-black font-mono leading-tight tracking-tight text-rose-600 whitespace-nowrap">
+            {formatTien(stats.unpaidAmount)}
+          </p>
         </div>
       </div>
 
       {/* Bộ lọc loại phế & Kỳ thời gian */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2 bg-[var(--bg-surface)] p-2 rounded-xl border border-[var(--border-color)] shadow-2xs">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2 bg-[var(--bg-surface)] p-2 rounded-xl border border-[var(--border-color)] shadow-2xs">
         <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
           <button
             type="button"
