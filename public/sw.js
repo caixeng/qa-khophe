@@ -43,10 +43,14 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (isSupabaseRequest(url)) return;
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.endsWith('/version.json') || url.pathname.endsWith('/sw.js')) {
+    event.respondWith(fetch(request, { cache: 'no-store' }));
+    return;
+  }
 
   if (request.mode === 'navigate' || request.destination === 'document') {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: 'no-cache' })
         .then((response) => {
           if (response.ok) {
             const copy = response.clone();

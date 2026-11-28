@@ -1,10 +1,26 @@
-import { copyFileSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { copyFileSync, mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const distDir = 'dist';
 const indexHtml = join(distDir, 'index.html');
 
 if (existsSync(indexHtml)) {
+  // 0. Đồng bộ mã phiên bản vào sw.js để thiết bị tự động làm mới cache mỗi lần deploy
+  const versionPath = join(distDir, 'version.json');
+  const swPath = join(distDir, 'sw.js');
+  if (existsSync(versionPath) && existsSync(swPath)) {
+    try {
+      const verData = JSON.parse(readFileSync(versionPath, 'utf8'));
+      const swContent = readFileSync(swPath, 'utf8').replace(
+        /const CACHE_NAME = '[^']+';/,
+        `const CACHE_NAME = 'khophe-shell-${verData.version || Date.now()}';`,
+      );
+      writeFileSync(swPath, swContent);
+    } catch (e) {
+      console.warn('Could not stamp sw.js version:', e);
+    }
+  }
+
   // 1. 404.html fallback cho mọi route động (VD: /doi-tac/:id)
   copyFileSync(indexHtml, join(distDir, '404.html'));
 
