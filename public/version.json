@@ -1,12 +1,11 @@
 {
-  "version": "2026.11.28-v3",
-  "updatedAt": "28/11/2026 20:10",
-  "title": "Tối ưu giao diện xoay ngang iPad & Cập nhật Công nợ / Bảng lương",
+  "version": "2026.11.28-v4",
+  "updatedAt": "28/11/2026 20:18",
+  "title": "Tinh gọn bảng Đối trừ Công nợ & Chuẩn hóa iPad xoay ngang",
   "changes": [
-    "Chuẩn hóa giao diện iPad xoay ngang: Hiển thị trọn vẹn số liệu trên 4 thẻ KPI (không bị cắt dấu ...), tách dòng bộ lọc gọn gàng và thu gọn độ rộng cột bảng để nhìn rõ toàn bộ các cột.",
-    "Công nợ Đối tác: Thêm bộ lọc khoảng thời gian (Từ ngày – Đến ngày) và bảng Đối trừ 2 chiều (Số cuối = Khoản tiền Xuất − Khoản tiền Nhập).",
+    "Bảng Đối trừ Công nợ: Bỏ chữ (Họ nợ mình) / (Mình nợ họ) ở cột Số cuối (= Xuất − Nhập) để hiển thị con số gọn trên 1 dòng.",
+    "Chuẩn hóa giao diện iPad xoay ngang: Hiển thị trọn vẹn số liệu trên 4 thẻ KPI (không bị cắt dấu ...), tách dòng bộ lọc gọn gàng và thu gọn độ rộng cột bảng.",
     "Chấm công & Bảng lương: Gom nhóm theo từng Tên nhân viên (Tổng công, Tổng ứng, Lương gộp, Tăng ca, Lương trước/sau ứng, Chốt cuối); bấm vào tên để xem chi tiết từng ngày.",
-    "Ứng tiền & Nhân sự: Bổ sung Anh Hồ vào danh sách nhân sự và nút chọn nhanh người nhận tiền ứng.",
-    "Giao diện: Thu gọn thanh bộ lọc thời gian còn 1 dòng duy nhất và bỏ khung Sổ nhật ký thu mua Anh Hồ ở trang Nhập phế."
+    "Ứng tiền & Nhân sự: Bổ sung Anh Hồ vào danh sách nhân sự và nút chọn nhanh người nhận tiền ứng."
   ]
 }

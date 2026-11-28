@@ -616,9 +616,9 @@ export const CongNoPage: React.FC = () => {
                             )}
                           >
                             {row.netTotal > 0
-                              ? `+${formatTien(row.netTotal)} (Họ nợ mình)`
+                              ? `+${formatTien(row.netTotal)}`
                               : row.netTotal < 0
-                                ? `-${formatTien(Math.abs(row.netTotal))} (Mình nợ họ)`
+                                ? `-${formatTien(Math.abs(row.netTotal))}`
                                 : '0 đ'}
                           </span>
                         </td>
@@ -723,8 +723,8 @@ export const CongNoPage: React.FC = () => {
                         )}
                       >
                         {row.netTotal >= 0
-                          ? `+${formatTien(row.netTotal)} (Họ nợ mình)`
-                          : `-${formatTien(Math.abs(row.netTotal))} (Mình nợ họ)`}
+                          ? `+${formatTien(row.netTotal)}`
+                          : `-${formatTien(Math.abs(row.netTotal))}`}
                       </span>
                     ),
                   },
