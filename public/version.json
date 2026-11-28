@@ -1,11 +1,11 @@
 {
-  "version": "2026.11.28-v4",
-  "updatedAt": "28/11/2026 20:18",
-  "title": "Tinh gọn bảng Đối trừ Công nợ & Chuẩn hóa iPad xoay ngang",
+  "version": "2026.11.28-v5",
+  "updatedAt": "28/11/2026 21:30",
+  "title": "Chọn Thợ phụ trách xay từ danh sách nhân viên hoặc nhập tay",
   "changes": [
+    "Phiếu xay phế mới: Ô Thợ phụ trách xay cho phép chọn trực tiếp từ danh sách nhân viên (ưu tiên nhóm Thợ xay lên đầu) hoặc gõ nhập tay tự do.",
     "Bảng Đối trừ Công nợ: Bỏ chữ (Họ nợ mình) / (Mình nợ họ) ở cột Số cuối (= Xuất − Nhập) để hiển thị con số gọn trên 1 dòng.",
-    "Chuẩn hóa giao diện iPad xoay ngang: Hiển thị trọn vẹn số liệu trên 4 thẻ KPI (không bị cắt dấu ...), tách dòng bộ lọc gọn gàng và thu gọn độ rộng cột bảng.",
-    "Chấm công & Bảng lương: Gom nhóm theo từng Tên nhân viên (Tổng công, Tổng ứng, Lương gộp, Tăng ca, Lương trước/sau ứng, Chốt cuối); bấm vào tên để xem chi tiết từng ngày.",
-    "Ứng tiền & Nhân sự: Bổ sung Anh Hồ vào danh sách nhân sự và nút chọn nhanh người nhận tiền ứng."
+    "Chuẩn hóa giao diện iPad xoay ngang: Hiển thị trọn vẹn số liệu trên 4 thẻ KPI, tách dòng bộ lọc gọn gàng và thu gọn độ rộng cột bảng.",
+    "Chấm công & Bảng lương: Gom nhóm theo từng Tên nhân viên (Tổng công, Tổng ứng, Lương gộp, Tăng ca, Lương trước/sau ứng, Chốt cuối); bấm vào tên để xem chi tiết từng ngày."
   ]
 }

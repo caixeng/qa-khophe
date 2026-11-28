@@ -21,6 +21,7 @@ import { useDateRange } from '../hooks/useDateRange';
 import { grindingService } from '../services/grindingService';
 import { importsService } from '../services/importsService';
 import { settingsService } from '../services/settingsService';
+import { employeesService } from '../services/employeesService';
 import { sortByDateDesc } from '../lib/storage';
 import type { Grinding } from '../types';
 import { lossCategoryLabels, type LossCategory } from '../lib/loss';
@@ -49,6 +50,7 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
     () => importsService.getAll({ importType: 'nvl', all: true }),
     [],
   );
+  const { data: employeesList } = useAsyncList(employeesService.getAll, []);
   const { data: kgPerBagData } = useAsyncData(settingsService.getKgPerBag, []);
   const { data: lossThreshold } = useAsyncData(settingsService.getLossWarning, []);
   const kgPerBag = kgPerBagData ?? 900;
@@ -95,6 +97,19 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
   const [lotDropdownOpen, setLotDropdownOpen] = useState(false);
   const [lotSearch, setLotSearch] = useState('');
   const lotDropdownRef = React.useRef<HTMLDivElement>(null);
+  const [workerDropdownOpen, setWorkerDropdownOpen] = useState(false);
+  const workerDropdownRef = React.useRef<HTMLDivElement>(null);
+
+  const workerOptions = useMemo(() => {
+    const active = employeesList.filter((e) => e.status === 'active');
+    // Ưu tiên nhóm thợ xay phế lên đầu danh sách
+    const sorted = [...active].sort((a, b) => {
+      const aGrinder = a.role === 'grinder' ? 0 : 1;
+      const bGrinder = b.role === 'grinder' ? 0 : 1;
+      return aGrinder - bGrinder || a.name.localeCompare(b.name, 'vi');
+    });
+    return sorted;
+  }, [employeesList]);
 
   React.useEffect(() => {
     if (formState.isOpen) {
@@ -103,19 +118,23 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
       );
       setLotDropdownOpen(false);
       setLotSearch('');
+      setWorkerDropdownOpen(false);
     }
   }, [formState.isOpen, formState.data?.id]);
 
   React.useEffect(() => {
-    if (!lotDropdownOpen) return;
+    if (!lotDropdownOpen && !workerDropdownOpen) return;
     const handleClickOutside = (e: MouseEvent) => {
       if (lotDropdownRef.current && !lotDropdownRef.current.contains(e.target as Node)) {
         setLotDropdownOpen(false);
       }
+      if (workerDropdownRef.current && !workerDropdownRef.current.contains(e.target as Node)) {
+        setWorkerDropdownOpen(false);
+      }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [lotDropdownOpen]);
+  }, [lotDropdownOpen, workerDropdownOpen]);
 
   const [searchParams] = useSearchParams();
 
@@ -980,13 +999,80 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
             </FormField>
 
             <FormField label="Thợ phụ trách xay">
-              <input
-                type="text"
-                className="input-field"
-                placeholder="Ví dụ: Hoa, Hoàn..."
-                value={(formState.data as any)?.worker || ''}
-                onChange={(e) => handleChange('worker' as any, e.target.value)}
-              />
+              <div ref={workerDropdownRef} className="relative">
+                <div className="relative flex items-center">
+                  <input
+                    type="text"
+                    className="input-field !pr-9"
+                    placeholder="Chọn nhân viên hoặc nhập tay..."
+                    value={(formState.data as any)?.worker || ''}
+                    onFocus={() => setWorkerDropdownOpen(true)}
+                    onChange={(e) => {
+                      handleChange('worker' as any, e.target.value);
+                      setWorkerDropdownOpen(true);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    aria-label="Mở danh sách nhân viên"
+                    onClick={() => setWorkerDropdownOpen((v) => !v)}
+                    className="absolute right-1.5 inset-y-1 px-2 flex items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+                  >
+                    <ChevronDown
+                      className={cn(
+                        'w-4 h-4 transition-transform duration-150',
+                        workerDropdownOpen && 'rotate-180',
+                      )}
+                    />
+                  </button>
+                </div>
+
+                {workerDropdownOpen && workerOptions.length > 0 && (
+                  <div
+                    className="mt-1.5 rounded-xl bg-[var(--bg-surface)] border-2 border-[var(--primary-500)]/40 shadow-lg overflow-hidden z-30"
+                    style={{ backgroundColor: 'var(--bg-surface, #fcf9f2)' }}
+                  >
+                    <div className="px-3 py-1.5 bg-[var(--bg-subtle)] border-b border-[var(--border-subtle)] text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] flex items-center justify-between">
+                      <span>Chọn từ danh sách nhân viên</span>
+                      <span>Hoặc gõ tay ở ô trên</span>
+                    </div>
+                    <div className="max-h-44 overflow-y-auto overscroll-contain divide-y divide-[var(--border-subtle)]">
+                      {workerOptions.map((emp) => {
+                        const currentWorker = String((formState.data as any)?.worker || '').trim();
+                        const isSelected = currentWorker.toLowerCase() === emp.name.toLowerCase();
+                        return (
+                          <button
+                            key={emp.id}
+                            type="button"
+                            onClick={() => {
+                              handleChange('worker' as any, emp.name);
+                              setWorkerDropdownOpen(false);
+                            }}
+                            className={cn(
+                              'w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer bg-[var(--bg-surface)]',
+                              isSelected
+                                ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-bold'
+                                : 'hover:bg-[var(--bg-subtle)] text-[var(--text-primary)]',
+                            )}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="truncate font-semibold">{emp.name}</span>
+                              {emp.role === 'grinder' && (
+                                <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 shrink-0">
+                                  Thợ xay
+                                </span>
+                              )}
+                            </div>
+                            {isSelected && (
+                              <Check className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
             </FormField>
           </div>
 
