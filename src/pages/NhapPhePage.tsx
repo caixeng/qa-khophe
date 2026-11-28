@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { useMemo, useState } from 'react';
-import { useSearchParams, Link } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import {
   Edit,
   Trash2,
@@ -11,7 +11,6 @@ import {
   Truck,
   UserCheck,
   Plus,
-  MapPin,
   Phone,
   Wallet,
   FileText,
@@ -45,7 +44,6 @@ import {
   SOURCE_CATEGORY_CONFIG,
   COMMON_REGIONS,
   getSourceCategoryConfig,
-  summarizeCollectorLog,
 } from '../lib/supplierSources';
 import { sortByDateDesc } from '../lib/storage';
 import type { Import, ImportType, PaymentStatus, ProcessingStatus, SourceCategory } from '../types';
@@ -63,7 +61,6 @@ export const NhapPhePage: React.FC<NhapPhePageProps> = ({ actionRef }) => {
 
   const { range, setRange } = useDateRange();
   const [importTypeFilter, setImportTypeFilter] = useState<'all' | 'nvl' | 'thanh_pham'>('all');
-  const [collectorFilter, setCollectorFilter] = useState<'all' | 'anh_ho'>('all');
 
   const {
     data: imports,
@@ -84,7 +81,7 @@ export const NhapPhePage: React.FC<NhapPhePageProps> = ({ actionRef }) => {
     return map;
   }, [suppliers]);
 
-  // Các khoản tạm ứng tiền mua hàng (materials) còn số dư khả dụng để Anh Hồ đối trừ trực tiếp
+  // Các khoản tạm ứng tiền mua hàng (materials) còn số dư khả dụng để đối trừ trực tiếp
   const availableMaterialAdvances = useMemo(() => {
     return advances.filter(
       (a) =>
@@ -93,16 +90,6 @@ export const NhapPhePage: React.FC<NhapPhePageProps> = ({ actionRef }) => {
         (Number(a.outstanding_amount) || 0) > 0,
     );
   }, [advances]);
-
-  const anhHoOutstandingAdvance = useMemo(() => {
-    return availableMaterialAdvances.reduce((sum, a) => {
-      const p = (a.person || '').toLowerCase();
-      if (p.includes('hồ') || p.includes('ho') || availableMaterialAdvances.length > 0) {
-        return sum + (Number(a.outstanding_amount) || 0);
-      }
-      return sum;
-    }, 0);
-  }, [availableMaterialAdvances]);
 
   const { toast } = useToast();
   const [saving, setSaving] = useState(false);
@@ -224,10 +211,6 @@ export const NhapPhePage: React.FC<NhapPhePageProps> = ({ actionRef }) => {
     const list = imports.filter((item) => {
       const type = item.import_type || 'nvl';
       if (importTypeFilter !== 'all' && type !== importTypeFilter) return false;
-      if (collectorFilter === 'anh_ho') {
-        const collector = (item.collector_name || 'Anh Hồ').toLowerCase();
-        if (!collector.includes('hồ') && !collector.includes('ho')) return false;
-      }
       if (!searchQuery) return true;
       const q = searchQuery.toLowerCase();
       const contactName = item.contact_name || '';
@@ -244,7 +227,7 @@ export const NhapPhePage: React.FC<NhapPhePageProps> = ({ actionRef }) => {
       );
     });
     return sortByDateDesc(list);
-  }, [imports, searchQuery, importTypeFilter, collectorFilter, supplierById]);
+  }, [imports, searchQuery, importTypeFilter, supplierById]);
 
   // Thống kê tổng hợp theo bộ lọc hiện tại
   const stats = useMemo(() => {
@@ -257,9 +240,6 @@ export const NhapPhePage: React.FC<NhapPhePageProps> = ({ actionRef }) => {
 
     return { totalKg, totalLots, pendingLots, unpaidAmount };
   }, [filteredData]);
-
-  // Tổng hợp Nhật ký thu mua của Anh Hồ trong kỳ đang xem
-  const anhHoLog = useMemo(() => summarizeCollectorLog(imports, 'Anh Hồ'), [imports]);
 
   const sortedData = useMemo(() => sortRows(filteredData, sortConfig), [filteredData, sortConfig]);
 
@@ -488,68 +468,6 @@ export const NhapPhePage: React.FC<NhapPhePageProps> = ({ actionRef }) => {
             <p className="text-xs sm:text-xl font-black font-mono leading-tight text-rose-600 truncate">
               {formatTien(stats.unpaidAmount)}
             </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Thẻ Nhật Ký Đi Thu Mua Hằng Ngày Của Anh Hồ */}
-      <div className="card p-3 sm:p-4 bg-gradient-to-r from-emerald-50/80 via-[var(--bg-surface)] to-teal-50/60 dark:from-emerald-950/30 dark:via-[var(--bg-surface)] dark:to-teal-950/20 border border-emerald-200/80 dark:border-emerald-800/60">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex items-start sm:items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
-              <UserCheck size={20} />
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-xs sm:text-sm font-black text-[var(--text-primary)]">
-                  Sổ Nhật Ký Thu Mua Phế — Anh Hồ
-                </h2>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/70 dark:text-emerald-200">
-                  {anhHoLog.tripCount} chuyến • {anhHoLog.uniqueSuppliersCount} đơn vị cung cấp
-                </span>
-              </div>
-              <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">
-                Sản lượng Anh Hồ gom trong kỳ:{' '}
-                <b className="font-mono text-emerald-700 dark:text-emerald-400">
-                  {formatKg(anhHoLog.totalKg)}
-                </b>{' '}
-                • Tổng tiền hàng:{' '}
-                <b className="font-mono text-[var(--text-primary)]">{formatTien(anhHoLog.totalAmount)}</b>
-                {anhHoOutstandingAdvance > 0 && (
-                  <>
-                    {' '}
-                    • Tiền ứng mua hàng còn dư:{' '}
-                    <b className="font-mono text-amber-600">{formatTien(anhHoOutstandingAdvance)}</b>
-                  </>
-                )}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setCollectorFilter(collectorFilter === 'anh_ho' ? 'all' : 'anh_ho')}
-              className={cn(
-                'h-8 px-3 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer border',
-                collectorFilter === 'anh_ho'
-                  ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
-                  : 'bg-[var(--bg-surface)] text-emerald-700 border-emerald-300 hover:bg-emerald-50 dark:text-emerald-300 dark:border-emerald-800',
-              )}
-            >
-              <UserCheck size={14} />
-              <span>
-                {collectorFilter === 'anh_ho' ? 'Đang lọc: Chuyến của Anh Hồ' : 'Lọc riêng chuyến Anh Hồ'}
-              </span>
-            </button>
-
-            <Link
-              to="/danh-ba"
-              className="h-8 px-3 rounded-lg text-xs font-bold flex items-center gap-1.5 bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--primary-600)] border border-[var(--border-color)] transition-colors"
-            >
-              <MapPin size={14} />
-              <span>Quản lý đơn vị nhập ({suppliers.length})</span>
-            </Link>
           </div>
         </div>
       </div>
