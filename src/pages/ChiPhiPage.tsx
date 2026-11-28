@@ -864,7 +864,14 @@ export const ChiPhiPage: React.FC = () => {
               <select
                 className="input-field"
                 value={advForm.data?.employee_id || ''}
-                onChange={(e) => handleAdvChange('employee_id', e.target.value || undefined)}
+                onChange={(e) => {
+                  const empId = e.target.value || undefined;
+                  handleAdvChange('employee_id', empId);
+                  if (empId) {
+                    const emp = employees.find((x) => x.id === empId);
+                    if (emp) handleAdvChange('person', emp.name);
+                  }
+                }}
               >
                 <option value="">Chưa xác định hồ sơ (chưa trừ lương)</option>
                 {employees.map((row) => (
@@ -918,13 +925,49 @@ export const ChiPhiPage: React.FC = () => {
           </FormField>
 
           <FormField label="Người giao/nhận">
-            <input
-              type="text"
-              className="input-field"
-              placeholder="Chủ xưởng"
-              value={advForm.data?.person || ''}
-              onChange={(e) => handleAdvChange('person', e.target.value)}
-            />
+            <div className="space-y-1.5">
+              <input
+                type="text"
+                list="advance-recipient-suggestions"
+                className="input-field"
+                placeholder="VD: Anh Hồ, Xếp Nam, A Tú..."
+                value={advForm.data?.person || ''}
+                onChange={(e) => handleAdvChange('person', e.target.value)}
+              />
+              <datalist id="advance-recipient-suggestions">
+                <option value="Anh Hồ" />
+                <option value="Xếp Nam" />
+                {employees.map((emp) => (
+                  <option key={emp.id} value={emp.name} />
+                ))}
+              </datalist>
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                <span className="text-[11px] text-[var(--text-muted)]">Chọn nhanh:</span>
+                {['Anh Hồ', 'Xếp Nam', 'A Tú', 'E Mạnh', 'Chị Hoa'].map((quickName) => (
+                  <button
+                    key={quickName}
+                    type="button"
+                    onClick={() => {
+                      handleAdvChange('person', quickName);
+                      if (advForm.data?.purpose === 'payroll') {
+                        const matched = employees.find(
+                          (x) => x.name.toLowerCase() === quickName.toLowerCase(),
+                        );
+                        if (matched) handleAdvChange('employee_id', matched.id);
+                      }
+                    }}
+                    className={cn(
+                      'px-2 py-0.5 rounded-full text-[11px] font-bold border transition-colors cursor-pointer',
+                      advForm.data?.person === quickName
+                        ? 'bg-[var(--primary-500)] text-white border-[var(--primary-500)]'
+                        : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-color)] hover:border-[var(--primary-500)]',
+                    )}
+                  >
+                    {quickName}
+                  </button>
+                ))}
+              </div>
+            </div>
           </FormField>
 
           <FormField label="Ghi chú">

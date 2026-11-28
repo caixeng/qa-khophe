@@ -237,24 +237,30 @@ export const NhanVienPage: React.FC = () => {
     );
   }, [historyAttendance, searchQuery]);
 
-  // Attendance Statistics
-  const attStats = useMemo(() => {
-    const currentMonth = today().slice(0, 7);
-    const rows = attendanceList.filter((a) => a.date.startsWith(currentMonth));
-    const summary = computePayroll(rows, currentMonth);
-    return {
-      totalShifts: summary.totals.shifts,
-      overtimeHours: summary.totals.overtime_hours,
-      totalPayroll: summary.totals.net,
-      totalUnpaid: summary.totals.unpaid,
-    };
-  }, [attendanceList]);
-
   const { data: defaultOvertime } = useAsyncData(settingsService.getOvertimeMultiplier, []);
   // Quick Attendance State & View Mode
   const [selectedDate, setSelectedDate] = useState<string>(today());
   const [quickStates, setQuickStates] = useState<Record<string, QuickAttendanceState>>({});
   const [attViewMode, setAttViewMode] = useState<'quick' | 'history'>('quick');
+
+  // Attendance Statistics (hiển thị theo kỳ lương / tháng chấm công đang xem)
+  const activeStatsMonth = useMemo(() => {
+    if (activeTab === 'payroll') return payrollMonth;
+    if (activeTab === 'attendance' && attViewMode === 'history') return historyMonth;
+    return selectedDate.slice(0, 7);
+  }, [activeTab, payrollMonth, attViewMode, historyMonth, selectedDate]);
+
+  const attStats = useMemo(() => {
+    const rows = attendanceList.filter((a) => a.date.startsWith(activeStatsMonth));
+    const summary = computePayroll(rows, activeStatsMonth);
+    return {
+      monthLabel: activeStatsMonth,
+      totalShifts: summary.totals.shifts,
+      overtimeHours: summary.totals.overtime_hours,
+      totalPayroll: summary.totals.net,
+      totalUnpaid: summary.totals.unpaid,
+    };
+  }, [attendanceList, activeStatsMonth]);
 
   React.useEffect(() => {
     const activeEmps = employees.filter((e) => e.status === 'active');
@@ -262,7 +268,9 @@ export const NhanVienPage: React.FC = () => {
     const map: Record<string, QuickAttendanceState> = {};
 
     activeEmps.forEach((emp) => {
-      const existing = existingForDate.find((a) => a.employee_id === emp.id || a.employee_name === emp.name);
+      const empRows = existingForDate.filter((a) => a.employee_id === emp.id || a.employee_name === emp.name);
+      const existing =
+        empRows.find((a) => Number(a.work_shift) > 0 || !(Number(a.advance_pay) > 0)) ?? empRows[0];
       map[emp.id] = {
         employee_id: emp.id,
         attendance_id: existing?.id,
@@ -322,11 +330,37 @@ export const NhanVienPage: React.FC = () => {
     error: balanceError,
     refetch: refetchBalances,
   } = useAsyncData(() => attendanceService.getBalances(payrollMonth), [payrollMonth]);
-  const payroll = useMemo(
-    () =>
-      withPayrollBalances(computePayroll(payrollAttendance, payrollMonth), balances || [], payrollAttendance),
-    [payrollAttendance, payrollMonth, balances],
-  );
+  const payroll = useMemo(() => {
+    const base = withPayrollBalances(
+      computePayroll(payrollAttendance, payrollMonth),
+      balances || [],
+      payrollAttendance,
+    );
+    const existingEmpIds = new Set(base.rows.map((r) => r.employee_id).filter(Boolean));
+    const extraRows = employees
+      .filter((emp) => emp.status === 'active' && !existingEmpIds.has(emp.id))
+      .map((emp) => ({
+        key: `employee:${emp.id}`,
+        employee_id: emp.id,
+        name: emp.name,
+        shifts: 0,
+        overtime_hours: 0,
+        regular: 0,
+        overtime: 0,
+        gross: 0,
+        advance: 0,
+        net: 0,
+        unpaid: 0,
+        opening_balance: 0,
+        settled: false,
+        balance_due: 0,
+        cash_paid: 0,
+      }));
+    return {
+      ...base,
+      rows: [...base.rows, ...extraRows],
+    };
+  }, [payrollAttendance, payrollMonth, balances, employees]);
 
   // Handle Employee Save
   const handleSaveEmployee = async (e: React.FormEvent) => {
@@ -685,6 +719,11 @@ export const NhanVienPage: React.FC = () => {
           handleSaveQuickAttendance={handleSaveQuickAttendance}
           onOpenAttModal={openAttModal}
           onDeleteAttendance={handleDeleteAttendance}
+          onInspectEmployeeMonth={(empKey, month) => {
+            if (month !== payrollMonth) setPayrollMonth(month);
+            setPayrollDetailKey(empKey);
+          }}
+          onOpenAdvPayModal={openAdvPayModal}
           canManage={canManageHr}
         />
       )}

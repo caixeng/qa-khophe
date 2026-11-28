@@ -30,29 +30,51 @@ export const PayrollDetailModal: React.FC<PayrollDetailModalProps> = ({
 }) => {
   if (!detailRow) return null;
 
+  const regularPay = Number(detailRow.regular) || 0;
+  const overtimePay = Number(detailRow.overtime) || 0;
+  const beforeAdvPay = Number(detailRow.gross) || 0;
+  const advPay = Number(detailRow.advance) || 0;
+  const afterAdvPay = beforeAdvPay - advPay;
+
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={`Chi tiết lương tháng ${payrollMonth}`}>
+    <Modal isOpen={isOpen} onClose={onClose} title={`Chi tiết công & lương: ${detailRow.name} (${payrollMonth})`}>
       <div className="space-y-4">
-        <div className="p-3 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-color)] grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+        <div className="p-3 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-color)] grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
           <div>
-            <span className="text-[var(--text-muted)] block">Tổng công</span>
+            <span className="text-[var(--text-muted)] block">1. Tổng công</span>
             <b className="font-mono text-sm text-[var(--text-primary)]">{detailRow.shifts} công</b>
           </div>
           <div>
-            <span className="text-[var(--text-muted)] block">Tăng ca</span>
-            <b className="font-mono text-sm text-purple-600">{detailRow.overtime_hours} giờ</b>
+            <span className="text-[var(--text-muted)] block">2. Tổng ứng</span>
+            <b className="font-mono text-sm text-amber-600">
+              {advPay > 0 ? `-${formatTien(advPay)}` : '0 đ'}
+            </b>
           </div>
           <div>
-            <span className="text-[var(--text-muted)] block">Lương gộp</span>
-            <b className="font-mono text-sm text-[var(--text-primary)]">{formatTien(detailRow.gross)}</b>
+            <span className="text-[var(--text-muted)] block">3. Lương gộp (công)</span>
+            <b className="font-mono text-sm text-[var(--text-primary)]">{formatTien(regularPay)}</b>
           </div>
           <div>
-            <span className="text-[var(--text-muted)] block">Đã tạm ứng</span>
-            <b className="font-mono text-sm text-amber-600">-{formatTien(detailRow.advance)}</b>
+            <span className="text-[var(--text-muted)] block">4. Tăng ca</span>
+            <b className="font-mono text-sm text-purple-600">
+              {detailRow.overtime_hours || 0}h ({formatTien(overtimePay)})
+            </b>
           </div>
           <div>
-            <span className="text-[var(--text-muted)] block">Thực lĩnh còn nợ</span>
-            <b className="font-mono text-sm text-rose-600">{formatTien(detailRow.unpaid)}</b>
+            <span className="text-[var(--text-muted)] block">5. Lương trước ứng</span>
+            <b className="font-mono text-sm text-[var(--text-primary)]">{formatTien(beforeAdvPay)}</b>
+          </div>
+          <div>
+            <span className="text-[var(--text-muted)] block">6. Lương sau ứng (1 tháng)</span>
+            <b className="font-mono text-sm text-emerald-600">{formatTien(afterAdvPay)}</b>
+          </div>
+          <div className="col-span-2 sm:col-span-3 pt-2 border-t border-[var(--border-color)] flex items-center justify-between">
+            <span className="font-extrabold text-[var(--text-secondary)] uppercase">
+              CHỐT CUỐI LƯƠNG CÒN LẠI:
+            </span>
+            <b className="font-mono text-base font-black text-rose-600">
+              {formatTien(detailRow.unpaid ?? Math.max(0, afterAdvPay))}
+            </b>
           </div>
         </div>
 

@@ -177,6 +177,7 @@ export const attendanceService = {
     date: string,
     records: Array<{
       id?: string;
+      attendance_id?: string;
       employee_id: string;
       work_shift: number;
       overtime_hours?: number;
@@ -189,25 +190,39 @@ export const attendanceService = {
   ): Promise<void> {
     if (records.length === 0) return;
 
-    const payload = records.map((r) => {
+    const toUpdate: Record<string, any>[] = [];
+    const toInsert: Record<string, any>[] = [];
+
+    for (const r of records) {
+      const existingId = r.id || r.attendance_id;
       const item: Record<string, any> = {
         date,
         employee_id: r.employee_id,
         work_shift: nonNegative(r.work_shift),
         overtime_hours: nonNegative(r.overtime_hours),
-        overtime_multiplier: r.overtime_multiplier,
+        overtime_multiplier: r.overtime_multiplier ?? 1.5,
         daily_pay: nonNegative(r.daily_pay),
         advance_pay: nonNegative(r.advance_pay),
         payment_status: r.payment_status || 'unpaid',
         notes: clean(r.notes),
       };
-      if (r.id) item.id = r.id;
-      return item;
-    });
+      if (existingId) {
+        toUpdate.push({ ...item, id: existingId });
+      } else {
+        toInsert.push(item);
+      }
+    }
 
-    await runQuery('lưu bảng chấm công hàng ngày', () =>
-      supabase.from('attendance').upsert(payload).select('id'),
-    );
+    if (toUpdate.length > 0) {
+      await runQuery('cập nhật bảng chấm công hàng ngày', () =>
+        supabase.from('attendance').upsert(toUpdate).select('id'),
+      );
+    }
+    if (toInsert.length > 0) {
+      await runQuery('lưu bảng chấm công hàng ngày', () =>
+        supabase.from('attendance').insert(toInsert).select('id'),
+      );
+    }
   },
 
   async payMonthForEmployee(employeeId: string, month: string): Promise<void> {

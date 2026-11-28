@@ -170,6 +170,12 @@ export const NhapPhePage: React.FC<NhapPhePageProps> = ({ actionRef }) => {
         ? suppliers.find((s) => s.id === preselectedContactId)
         : undefined;
 
+      const isFactorySupplier = Boolean(
+        matchedSupplier &&
+          (matchedSupplier.source_category === 'factory' ||
+            matchedSupplier.name.toLowerCase().includes('nhà máy')),
+      );
+
       openModal({
         date: today(),
         contact_id: matchedSupplier?.id,
@@ -180,7 +186,7 @@ export const NhapPhePage: React.FC<NhapPhePageProps> = ({ actionRef }) => {
         import_type: importTypeFilter === 'thanh_pham' ? 'thanh_pham' : 'nvl',
         quantity_kg: 0,
         price_per_kg: matchedSupplier?.default_price_per_kg || 4500,
-        payment_status: 'paid',
+        payment_status: isFactorySupplier ? 'unpaid' : 'paid',
         processing_status: 'pending',
         collector_name: matchedSupplier?.collector_name || 'Anh Hồ',
         vehicle_info: '',
@@ -1068,6 +1074,10 @@ export const NhapPhePage: React.FC<NhapPhePageProps> = ({ actionRef }) => {
                   }
                   if (sup.collector_name) {
                     handleChange('collector_name', sup.collector_name);
+                  }
+                  if (sup.source_category === 'factory' || sup.name.toLowerCase().includes('nhà máy')) {
+                    handleChange('payment_status', 'unpaid');
+                    setSelectedAdvanceId('');
                   }
                 }
               }}

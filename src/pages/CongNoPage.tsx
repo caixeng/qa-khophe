@@ -1,14 +1,25 @@
 import * as React from 'react';
 import { useState, useMemo } from 'react';
-import { DollarSign, ArrowUpRight, ArrowDownLeft, Wallet, Layers, CheckCircle2 } from 'lucide-react';
-import { cn, formatTien, formatNgay } from '../lib/utils';
+import {
+  DollarSign,
+  ArrowUpRight,
+  ArrowDownLeft,
+  Wallet,
+  Layers,
+  CheckCircle2,
+  Scale,
+  Eye,
+} from 'lucide-react';
+import { cn, formatTien, formatNgay, formatKg } from '../lib/utils';
 import { PageHeader } from '../components/PageHeader';
 import { KpiCard } from '../components/KpiCard';
 import { DataState } from '../components/DataState';
 import { StatusBadge } from '../components/StatusBadge';
 import { Modal, FormField } from '../components/Modal';
 import { MobileCardList } from '../components/mobile/MobileCardList';
+import { PeriodFilter } from '../components/PeriodFilter';
 import { useAsyncData, useAsyncList } from '../hooks/useAsyncData';
+import { useDateRange } from '../hooks/useDateRange';
 import { useAuth } from '../contexts/auth';
 import { useToast } from '../contexts/toast';
 import { importsService } from '../services/importsService';
@@ -19,10 +30,12 @@ import { today } from '../lib/date';
 import type { Import, Export } from '../types';
 
 export const CongNoPage: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'receivables' | 'payables'>('receivables');
+  const [activeTab, setActiveTab] = useState<'netting' | 'receivables' | 'payables'>('netting');
+  const { range, setRange } = useDateRange();
   const { can } = useAuth();
   const { toast } = useToast();
   const canRecordPayment = can('finance.record_payment');
+  const [selectedNettingKey, setSelectedNettingKey] = useState<string | null>(null);
 
   // Công nợ cần TOÀN BỘ lịch sử — một khoản nợ phát sinh 3 tháng trước vẫn
   // phải hiện ở đây, nên không lọc theo kỳ như các trang danh sách khác.
@@ -116,9 +129,19 @@ export const CongNoPage: React.FC = () => {
     }
   };
 
-  // Payables: Imports còn nợ (dựa trên số đã trả thực tế, không chỉ payment_status)
+  // Lọc theo kỳ thời gian người dùng chọn
+  const importsInPeriod = useMemo(
+    () => imports.filter((i) => i.date >= range.from && i.date <= range.to),
+    [imports, range.from, range.to],
+  );
+  const exportsInPeriod = useMemo(
+    () => exports.filter((e) => e.date >= range.from && e.date <= range.to),
+    [exports, range.from, range.to],
+  );
+
+  // Payables: Imports còn nợ trong kỳ đang chọn
   const payables = useMemo(() => {
-    return imports
+    return importsInPeriod
       .map((i) => ({
         item: i,
         remaining: computeRemainingWithLegacyStatus(
@@ -128,11 +151,11 @@ export const CongNoPage: React.FC = () => {
         ),
       }))
       .filter((x) => x.remaining > 0);
-  }, [imports, paidByImport]);
+  }, [importsInPeriod, paidByImport]);
 
-  // Receivables: Exports còn nợ
+  // Receivables: Exports còn nợ trong kỳ đang chọn
   const receivables = useMemo(() => {
-    return exports
+    return exportsInPeriod
       .map((e) => ({
         item: e,
         remaining: computeRemainingWithLegacyStatus(
@@ -142,11 +165,130 @@ export const CongNoPage: React.FC = () => {
         ),
       }))
       .filter((x) => x.remaining > 0);
-  }, [exports, paidByExport]);
+  }, [exportsInPeriod, paidByExport]);
+
+  // Bảng Đối trừ Công nợ 2 chiều theo từng Đối tác trong kỳ:
+  // Công thức: Số cuối = Khoản tiền Xuất (Bán cho đối tác) − Khoản tiền Nhập (Mua của đối tác)
+  const partnerNettingRows = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        key: string;
+        contactId: string | null;
+        name: string;
+        exportCount: number;
+        exportKg: number;
+        exportTotal: number;
+        unpaidExport: number;
+        importCount: number;
+        importKg: number;
+        importTotal: number;
+        unpaidImport: number;
+        netTotal: number;
+        netUnpaid: number;
+        exportItems: { item: Export; remaining: number }[];
+        importItems: { item: Import; remaining: number }[];
+      }
+    >();
+
+    for (const e of exportsInPeriod) {
+      const name = e.contact_name || 'Khách mua';
+      const key = e.contact_id || `name:${name}`;
+      const rem = computeRemainingWithLegacyStatus(e.total_amount, paidByExport[e.id] || 0, e.payment_status);
+      const entry = map.get(key) ?? {
+        key,
+        contactId: e.contact_id || null,
+        name,
+        exportCount: 0,
+        exportKg: 0,
+        exportTotal: 0,
+        unpaidExport: 0,
+        importCount: 0,
+        importKg: 0,
+        importTotal: 0,
+        unpaidImport: 0,
+        netTotal: 0,
+        netUnpaid: 0,
+        exportItems: [],
+        importItems: [],
+      };
+      entry.exportCount += 1;
+      entry.exportKg += Number(e.total_kg) || 0;
+      entry.exportTotal += Number(e.total_amount) || 0;
+      entry.unpaidExport += rem;
+      entry.exportItems.push({ item: e, remaining: rem });
+      map.set(key, entry);
+    }
+
+    for (const i of importsInPeriod) {
+      const name = i.contact_name || 'Khách vãng lai';
+      const key = i.contact_id || `name:${name}`;
+      const rem = computeRemainingWithLegacyStatus(i.total_amount, paidByImport[i.id] || 0, i.payment_status);
+      const entry = map.get(key) ?? {
+        key,
+        contactId: i.contact_id || null,
+        name,
+        exportCount: 0,
+        exportKg: 0,
+        exportTotal: 0,
+        unpaidExport: 0,
+        importCount: 0,
+        importKg: 0,
+        importTotal: 0,
+        unpaidImport: 0,
+        netTotal: 0,
+        netUnpaid: 0,
+        exportItems: [],
+        importItems: [],
+      };
+      entry.importCount += 1;
+      entry.importKg += Number(i.quantity_kg) || 0;
+      entry.importTotal += Number(i.total_amount) || 0;
+      entry.unpaidImport += rem;
+      entry.importItems.push({ item: i, remaining: rem });
+      map.set(key, entry);
+    }
+
+    return Array.from(map.values())
+      .map((row) => ({
+        ...row,
+        netTotal: row.exportTotal - row.importTotal,
+        netUnpaid: row.unpaidExport - row.unpaidImport,
+      }))
+      .sort((a, b) => Math.abs(b.netTotal) - Math.abs(a.netTotal));
+  }, [exportsInPeriod, importsInPeriod, paidByExport, paidByImport]);
+
+  const nettingTotals = useMemo(
+    () =>
+      partnerNettingRows.reduce(
+        (acc, r) => ({
+          exportTotal: acc.exportTotal + r.exportTotal,
+          importTotal: acc.importTotal + r.importTotal,
+          netTotal: acc.netTotal + r.netTotal,
+          unpaidExport: acc.unpaidExport + r.unpaidExport,
+          unpaidImport: acc.unpaidImport + r.unpaidImport,
+          netUnpaid: acc.netUnpaid + r.netUnpaid,
+        }),
+        {
+          exportTotal: 0,
+          importTotal: 0,
+          netTotal: 0,
+          unpaidExport: 0,
+          unpaidImport: 0,
+          netUnpaid: 0,
+        },
+      ),
+    [partnerNettingRows],
+  );
+
+  const selectedNettingPartner = useMemo(
+    () => partnerNettingRows.find((r) => r.key === selectedNettingKey) ?? null,
+    [partnerNettingRows, selectedNettingKey],
+  );
 
   // Nhóm các khoản nợ theo đối tác để phục vụ Gạch nợ gộp FIFO
   const partnerGroups = useMemo(() => {
-    const source = activeTab === 'receivables' ? receivables : payables;
+    const source = activeTab === 'payables' ? payables : receivables;
     const map = new Map<
       string,
       {
@@ -280,39 +422,66 @@ export const CongNoPage: React.FC = () => {
     <div className="space-y-3 sm:space-y-5 animate-fade-in">
       <PageHeader
         title="Công Nợ Đối Tác"
-        subtitle="Quản lý các khoản nợ phải thu (Khách mua) và nợ phải trả (Nhà cung cấp) — tính theo số tiền đã thanh toán thực tế"
+        subtitle="Đối trừ 2 chiều (Khoản tiền Xuất − Khoản tiền Nhập) và theo dõi công nợ phải thu / phải trả theo khoảng thời gian"
       />
 
+      {/* Bộ lọc khoảng thời gian */}
+      <PeriodFilter range={range} onChange={setRange} />
+
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
         <KpiCard
-          title="Tổng nợ phải thu (Khách nợ)"
-          value={formatTien(totalReceivableAmount)}
+          title="Tổng tiền Xuất trong kỳ (1)"
+          value={formatTien(nettingTotals.exportTotal)}
+          subtitle={`Chưa thu: ${formatTien(totalReceivableAmount)}`}
           icon={ArrowUpRight}
-          color="danger"
+          color="info"
         />
         <KpiCard
-          title="Tổng nợ phải trả (Nợ NCC)"
-          value={formatTien(totalPayableAmount)}
+          title="Tổng tiền Nhập trong kỳ (2)"
+          value={formatTien(nettingTotals.importTotal)}
+          subtitle={`Chưa trả: ${formatTien(totalPayableAmount)}`}
           icon={ArrowDownLeft}
           color="warning"
         />
         <KpiCard
-          title="Cân bằng nợ ròng"
-          value={formatTien(totalReceivableAmount - totalPayableAmount)}
-          icon={DollarSign}
+          title="Chốt đối trừ (= Xuất − Nhập)"
+          value={formatTien(nettingTotals.netTotal)}
+          subtitle={
+            nettingTotals.netTotal >= 0
+              ? 'Dương (+): Đối tác nợ Xưởng'
+              : 'Âm (−): Xưởng nợ Đối tác'
+          }
+          icon={Scale}
           color="primary"
-          className="col-span-2 sm:col-span-1"
+        />
+        <KpiCard
+          title="Nợ chưa TT ròng (Xuất − Nhập)"
+          value={formatTien(totalReceivableAmount - totalPayableAmount)}
+          subtitle="Chỉ tính các phiếu Chưa TT"
+          icon={DollarSign}
+          color="danger"
         />
       </div>
 
       {/* Tabs + Bulk FIFO Action */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 border-b border-[var(--border-color)] pb-2">
-        <div className="grid grid-cols-2 sm:flex sm:space-x-2">
+        <div className="grid grid-cols-3 sm:flex sm:space-x-2">
+          <button
+            onClick={() => setActiveTab('netting')}
+            className={cn(
+              'py-2 px-2.5 sm:px-4 text-xs font-bold transition-all border-b-2 cursor-pointer',
+              activeTab === 'netting'
+                ? 'border-[var(--primary-500)] text-[var(--primary-500)] bg-[var(--primary-50)]/40 rounded-t-xl'
+                : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]',
+            )}
+          >
+            Đối trừ Xuất − Nhập ({partnerNettingRows.length})
+          </button>
           <button
             onClick={() => setActiveTab('receivables')}
             className={cn(
-              'py-2 px-3 sm:px-4 text-xs font-bold transition-all border-b-2 cursor-pointer',
+              'py-2 px-2.5 sm:px-4 text-xs font-bold transition-all border-b-2 cursor-pointer',
               activeTab === 'receivables'
                 ? 'border-[var(--primary-500)] text-[var(--primary-500)] bg-[var(--primary-50)]/40 rounded-t-xl'
                 : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]',
@@ -323,7 +492,7 @@ export const CongNoPage: React.FC = () => {
           <button
             onClick={() => setActiveTab('payables')}
             className={cn(
-              'py-2 px-3 sm:px-4 text-xs font-bold transition-all border-b-2 cursor-pointer',
+              'py-2 px-2.5 sm:px-4 text-xs font-bold transition-all border-b-2 cursor-pointer',
               activeTab === 'payables'
                 ? 'border-[var(--primary-500)] text-[var(--primary-500)] bg-[var(--primary-50)]/40 rounded-t-xl'
                 : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]',
@@ -333,7 +502,7 @@ export const CongNoPage: React.FC = () => {
           </button>
         </div>
 
-        {canRecordPayment && partnerGroups.length > 0 && (
+        {canRecordPayment && activeTab !== 'netting' && partnerGroups.length > 0 && (
           <button
             type="button"
             onClick={openBulkModal}
@@ -346,6 +515,234 @@ export const CongNoPage: React.FC = () => {
           </button>
         )}
       </div>
+
+      {/* Tab 1: Đối trừ Công nợ 2 chiều (Khoản tiền Xuất − Khoản tiền Nhập) */}
+      {activeTab === 'netting' && (
+        <DataState
+          loading={expLoading || impLoading}
+          error={expError || impError}
+          isEmpty={partnerNettingRows.length === 0}
+          emptyTitle="Không có giao dịch Xuất / Nhập nào trong khoảng thời gian này"
+        >
+          <div className="space-y-3">
+            <div className="p-3 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-color)] text-xs flex flex-wrap items-center justify-between gap-2">
+              <span>
+                📌 <b>Công thức tính theo từng đối tác trong kỳ ({formatNgay(range.from)} – {formatNgay(range.to)}):</b>{' '}
+                <code className="px-1.5 py-0.5 rounded bg-[var(--bg-surface)] font-mono font-bold text-[var(--primary-600)]">
+                  Số cuối = Khoản tiền Xuất (1) − Khoản tiền ta Nhập (2)
+                </code>
+              </span>
+              <span className="text-[var(--text-muted)]">
+                Bấm vào <b>tên đối tác</b> để xem bảng kê đối chiếu chi tiết từng phiếu Xuất & Nhập
+              </span>
+            </div>
+
+            {/* Desktop Table */}
+            <div className="erp-table-container hidden lg:block">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <caption className="sr-only">Bảng đối trừ công nợ Xuất - Nhập theo đối tác</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col" className="th-cell">
+                        Đối tác / Nhà máy (Bấm xem chi tiết)
+                      </th>
+                      <th scope="col" className="th-cell text-right">
+                        (1) Khoản tiền Xuất
+                      </th>
+                      <th scope="col" className="th-cell text-right">
+                        (2) Khoản tiền ta Nhập
+                      </th>
+                      <th scope="col" className="th-cell text-right font-extrabold text-[var(--primary-600)]">
+                        <div>Số cuối (= Xuất − Nhập)</div>
+                        <div className="text-[10px] font-normal text-[var(--text-muted)]">
+                          Tổng phát sinh trong kỳ
+                        </div>
+                      </th>
+                      <th scope="col" className="th-cell text-right">
+                        <div>Còn nợ chưa TT</div>
+                        <div className="text-[10px] font-normal text-[var(--text-muted)]">
+                          (Xuất chưa thu − Nhập chưa trả)
+                        </div>
+                      </th>
+                      <th scope="col" className="th-cell text-right">
+                        Chi tiết
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {partnerNettingRows.map((row) => (
+                      <tr
+                        key={row.key}
+                        onClick={() => setSelectedNettingKey(row.key)}
+                        className="tr-hover cursor-pointer"
+                        title={`Bấm để xem chi tiết phiếu Xuất & Nhập của ${row.name}`}
+                      >
+                        <td className="td-cell">
+                          <div className="font-extrabold text-xs text-[var(--primary-600)] hover:underline flex items-center gap-1.5">
+                            <span>{row.name}</span>
+                            <Eye size={12} className="text-[var(--text-muted)]" />
+                          </div>
+                          <span className="text-[11px] text-[var(--text-muted)]">
+                            Xuất: {row.exportCount} chuyến ({formatKg(row.exportKg)}) • Nhập: {row.importCount}{' '}
+                            chuyến ({formatKg(row.importKg)})
+                          </span>
+                        </td>
+                        <td className="td-cell text-right font-mono text-xs">
+                          <div className="font-bold text-blue-600">{formatTien(row.exportTotal)}</div>
+                          {row.unpaidExport > 0 && (
+                            <span className="text-[10px] text-rose-600 block">
+                              Chưa thu: {formatTien(row.unpaidExport)}
+                            </span>
+                          )}
+                        </td>
+                        <td className="td-cell text-right font-mono text-xs">
+                          <div className="font-bold text-amber-600">{formatTien(row.importTotal)}</div>
+                          {row.unpaidImport > 0 && (
+                            <span className="text-[10px] text-amber-700 block">
+                              Chưa trả: {formatTien(row.unpaidImport)}
+                            </span>
+                          )}
+                        </td>
+                        <td className="td-cell text-right font-mono text-xs font-black">
+                          <span
+                            className={cn(
+                              'px-2.5 py-1 rounded-lg border inline-block',
+                              row.netTotal > 0
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-800 dark:text-emerald-300'
+                                : row.netTotal < 0
+                                  ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/30 dark:border-amber-800 dark:text-amber-300'
+                                  : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-color)]',
+                            )}
+                          >
+                            {row.netTotal > 0
+                              ? `+${formatTien(row.netTotal)} (Họ nợ mình)`
+                              : row.netTotal < 0
+                                ? `-${formatTien(Math.abs(row.netTotal))} (Mình nợ họ)`
+                                : '0 đ'}
+                          </span>
+                        </td>
+                        <td className="td-cell text-right font-mono text-xs font-bold">
+                          <span
+                            className={cn(
+                              row.netUnpaid > 0
+                                ? 'text-rose-600'
+                                : row.netUnpaid < 0
+                                  ? 'text-amber-600'
+                                  : 'text-[var(--text-muted)]',
+                            )}
+                          >
+                            {row.netUnpaid > 0
+                              ? `+${formatTien(row.netUnpaid)}`
+                              : row.netUnpaid < 0
+                                ? `-${formatTien(Math.abs(row.netUnpaid))}`
+                                : '0 đ'}
+                          </span>
+                        </td>
+                        <td className="td-cell text-right">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedNettingKey(row.key);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[var(--bg-subtle)] hover:bg-[var(--primary-50)] text-[var(--primary-600)] cursor-pointer"
+                          >
+                            <Eye size={13} /> Đối chiếu
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr className="bg-[var(--bg-subtle)] font-extrabold text-xs">
+                      <td className="td-cell uppercase">CHỐT TỔNG TRONG KỲ</td>
+                      <td className="td-cell text-right font-mono text-blue-600">
+                        {formatTien(nettingTotals.exportTotal)}
+                      </td>
+                      <td className="td-cell text-right font-mono text-amber-600">
+                        {formatTien(nettingTotals.importTotal)}
+                      </td>
+                      <td className="td-cell text-right font-mono text-sm font-black text-[var(--primary-600)]">
+                        {formatTien(nettingTotals.netTotal)}
+                      </td>
+                      <td className="td-cell text-right font-mono text-sm font-black text-rose-600">
+                        {formatTien(nettingTotals.netUnpaid)}
+                      </td>
+                      <td className="td-cell" />
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+
+            {/* Mobile Card List */}
+            <MobileCardList
+              items={partnerNettingRows.map((row) => ({
+                id: row.key,
+                title: row.name,
+                subtitle: `Xuất ${row.exportCount} chuyến • Nhập ${row.importCount} chuyến (Bấm xem chi tiết)`,
+                onClick: () => setSelectedNettingKey(row.key),
+                badge: (
+                  <span
+                    className={cn(
+                      'px-2 py-0.5 rounded-full text-[11px] font-bold',
+                      row.netTotal >= 0
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-amber-100 text-amber-800',
+                    )}
+                  >
+                    {row.netTotal >= 0 ? 'Phải thu ròng' : 'Phải trả ròng'}
+                  </span>
+                ),
+                accentColor: row.netTotal >= 0 ? '#10b981' : '#f59e0b',
+                fields: [
+                  {
+                    label: '(1) Khoản tiền Xuất',
+                    value: (
+                      <span className="font-mono font-bold text-blue-600">
+                        {formatTien(row.exportTotal)} ({formatKg(row.exportKg)})
+                      </span>
+                    ),
+                  },
+                  {
+                    label: '(2) Khoản tiền ta Nhập',
+                    value: (
+                      <span className="font-mono font-bold text-amber-600">
+                        {formatTien(row.importTotal)} ({formatKg(row.importKg)})
+                      </span>
+                    ),
+                  },
+                  {
+                    label: 'SỐ CUỐI (= XUẤT − NHẬP)',
+                    value: (
+                      <span
+                        className={cn(
+                          'font-mono font-black text-sm',
+                          row.netTotal >= 0 ? 'text-emerald-600' : 'text-amber-700',
+                        )}
+                      >
+                        {row.netTotal >= 0
+                          ? `+${formatTien(row.netTotal)} (Họ nợ mình)`
+                          : `-${formatTien(Math.abs(row.netTotal))} (Mình nợ họ)`}
+                      </span>
+                    ),
+                  },
+                  {
+                    label: 'Còn nợ chưa TT (Xuất − Nhập)',
+                    value: (
+                      <span className="font-mono font-bold text-rose-600">
+                        {formatTien(row.netUnpaid)}
+                      </span>
+                    ),
+                  },
+                ],
+              }))}
+              emptyMessage="Chưa có dữ liệu đối trừ trong kỳ này"
+            />
+          </div>
+        </DataState>
+      )}
 
       {/* Receivables Tab */}
       {activeTab === 'receivables' && (
@@ -775,6 +1172,120 @@ export const CongNoPage: React.FC = () => {
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* Modal Chi tiết Đối trừ Công nợ 2 chiều (Xuất - Nhập) theo Đối tác */}
+      <Modal
+        isOpen={Boolean(selectedNettingPartner)}
+        onClose={() => setSelectedNettingKey(null)}
+        title={`Đối trừ Xuất − Nhập: ${selectedNettingPartner?.name || ''}`}
+      >
+        {selectedNettingPartner && (
+          <div className="space-y-4 text-xs">
+            <div className="p-3 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-color)] space-y-2.5">
+              <div className="text-[11px] font-bold text-[var(--text-muted)] uppercase">
+                Kỳ đối chiếu: {formatNgay(range.from)} – {formatNgay(range.to)}
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="p-2.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-color)]">
+                  <span className="text-[var(--text-muted)] block">(1) Tổng khoản tiền Xuất</span>
+                  <b className="font-mono text-sm text-blue-600">
+                    {formatTien(selectedNettingPartner.exportTotal)}
+                  </b>
+                  <span className="block text-[11px] text-[var(--text-muted)]">
+                    {selectedNettingPartner.exportCount} chuyến • {formatKg(selectedNettingPartner.exportKg)}
+                  </span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-color)]">
+                  <span className="text-[var(--text-muted)] block">(2) Tổng khoản tiền Nhập</span>
+                  <b className="font-mono text-sm text-amber-600">
+                    {formatTien(selectedNettingPartner.importTotal)}
+                  </b>
+                  <span className="block text-[11px] text-[var(--text-muted)]">
+                    {selectedNettingPartner.importCount} chuyến • {formatKg(selectedNettingPartner.importKg)}
+                  </span>
+                </div>
+              </div>
+              <div className="pt-2 border-t border-[var(--border-color)] flex items-center justify-between">
+                <span className="font-extrabold uppercase text-[var(--text-secondary)]">
+                  SỐ CUỐI (= TIỀN XUẤT − TIỀN NHẬP):
+                </span>
+                <b
+                  className={cn(
+                    'font-mono text-base font-black',
+                    selectedNettingPartner.netTotal >= 0 ? 'text-emerald-600' : 'text-amber-600',
+                  )}
+                >
+                  {selectedNettingPartner.netTotal >= 0
+                    ? `+${formatTien(selectedNettingPartner.netTotal)}`
+                    : `-${formatTien(Math.abs(selectedNettingPartner.netTotal))}`}
+                </b>
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+                <span>Còn nợ chưa TT (= Xuất chưa thu − Nhập chưa trả):</span>
+                <b className="font-mono text-rose-600">{formatTien(selectedNettingPartner.netUnpaid)}</b>
+              </div>
+            </div>
+
+            {selectedNettingPartner.exportItems.length > 0 && (
+              <div className="space-y-1.5">
+                <h4 className="font-extrabold text-blue-700 dark:text-blue-400 uppercase tracking-wider">
+                  1. Các khoản Xuất bán cho đối tác ({selectedNettingPartner.exportItems.length} phiếu)
+                </h4>
+                <div className="max-h-44 overflow-y-auto rounded-xl border border-[var(--border-color)] divide-y divide-[var(--border-color)]">
+                  {selectedNettingPartner.exportItems.map(({ item }) => (
+                    <div
+                      key={item.id}
+                      className="px-3 py-2 flex items-center justify-between gap-2 bg-[var(--bg-surface)]"
+                    >
+                      <div>
+                        <span className="font-mono font-bold">{formatNgay(item.date)}</span>
+                        <span className="text-[var(--text-muted)] ml-2">
+                          {formatKg(item.total_kg || 0)} × {formatTien(item.price_per_kg)}/kg
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono font-bold text-blue-600">
+                          {formatTien(item.total_amount)}
+                        </span>
+                        <StatusBadge status={item.payment_status} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {selectedNettingPartner.importItems.length > 0 && (
+              <div className="space-y-1.5">
+                <h4 className="font-extrabold text-amber-700 dark:text-amber-400 uppercase tracking-wider">
+                  2. Các khoản Nhập mua từ đối tác ({selectedNettingPartner.importItems.length} phiếu)
+                </h4>
+                <div className="max-h-44 overflow-y-auto rounded-xl border border-[var(--border-color)] divide-y divide-[var(--border-color)]">
+                  {selectedNettingPartner.importItems.map(({ item }) => (
+                    <div
+                      key={item.id}
+                      className="px-3 py-2 flex items-center justify-between gap-2 bg-[var(--bg-surface)]"
+                    >
+                      <div>
+                        <span className="font-mono font-bold">{formatNgay(item.date)}</span>
+                        <span className="text-[var(--text-muted)] ml-2">
+                          {formatKg(item.quantity_kg)} × {formatTien(item.price_per_kg)}/kg
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono font-bold text-amber-600">
+                          {formatTien(item.total_amount)}
+                        </span>
+                        <StatusBadge status={item.payment_status} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </Modal>
     </div>
   );

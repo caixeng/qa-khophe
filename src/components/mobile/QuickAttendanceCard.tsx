@@ -65,7 +65,18 @@ export const QuickAttendanceCard: React.FC<QuickAttendanceCardProps> = ({ employ
             <User size={20} className="text-white" />
           </div>
           <div className="min-w-0">
-            <h3 className="font-extrabold text-sm text-[var(--text-primary)] truncate">{employee.name}</h3>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <h3 className="font-extrabold text-sm text-[var(--text-primary)] truncate">{employee.name}</h3>
+              {state.attendance_id ? (
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800">
+                  ✓ Đã lưu
+                </span>
+              ) : (
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800">
+                  Chưa lưu
+                </span>
+              )}
+            </div>
             <p className="text-xs font-mono font-extrabold text-[var(--primary-600)] dark:text-[var(--primary-400)]">
               {formatTien(employee.daily_salary)}/ngày
             </p>
