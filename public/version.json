@@ -1,11 +1,10 @@
 {
-  "version": "2026.11.28-v5",
-  "updatedAt": "28/11/2026 21:30",
-  "title": "Chọn Thợ phụ trách xay từ danh sách nhân viên hoặc nhập tay",
+  "version": "2026.11.29-v1",
+  "updatedAt": "29/11/2026 09:25",
+  "title": "Bổ sung cột Khối lượng thực tế nhận khi Nhập phế",
   "changes": [
-    "Phiếu xay phế mới: Ô Thợ phụ trách xay cho phép chọn trực tiếp từ danh sách nhân viên (ưu tiên nhóm Thợ xay lên đầu) hoặc gõ nhập tay tự do.",
-    "Bảng Đối trừ Công nợ: Bỏ chữ (Họ nợ mình) / (Mình nợ họ) ở cột Số cuối (= Xuất − Nhập) để hiển thị con số gọn trên 1 dòng.",
-    "Chuẩn hóa giao diện iPad xoay ngang: Hiển thị trọn vẹn số liệu trên 4 thẻ KPI, tách dòng bộ lọc gọn gàng và thu gọn độ rộng cột bảng.",
-    "Chấm công & Bảng lương: Gom nhóm theo từng Tên nhân viên (Tổng công, Tổng ứng, Lương gộp, Tăng ca, Lương trước/sau ứng, Chốt cuối); bấm vào tên để xem chi tiết từng ngày."
+    "Nhập phế liệu: Thêm ô và cột 'KL thực nhận (kg)' bên cạnh 'KL công nợ (kg)' để ghi nhận lượng phế thực tế nhận về kho nhiều hơn lượng tính tiền công nợ.",
+    "Tự động tính chênh lệch: Hiển thị số kg dôi thêm (+... kg) trên bảng Nhập phế, trong khi Tổng tiền công nợ vẫn tính chuẩn theo KL công nợ và Tồn kho / Xay phế nhận đủ theo KL thực nhận.",
+    "Phiếu xay phế mới: Ô Thợ phụ trách xay cho phép chọn trực tiếp từ danh sách nhân viên hoặc gõ nhập tay tự do."
   ]
 }

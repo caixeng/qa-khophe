@@ -220,7 +220,7 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
 
     const map: Record<string, { totalKg: number; usedKg: number; remainingKg: number }> = {};
     for (const imp of importsList) {
-      const totalKg = Number(imp.quantity_kg) || 0;
+      const totalKg = Number(imp.actual_quantity_kg || imp.quantity_kg) || 0;
       const usedKg = usedByImportId[imp.id] || 0;
       const remainingKg = Math.max(0, Number((totalKg - usedKg).toFixed(2)));
       map[imp.id] = { totalKg, usedKg, remainingKg };
@@ -765,7 +765,7 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
                           </span>{' '}
                           ·{' '}
                           <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                            Còn {formatKg(selRemKg)}/{formatKg(selectedImp.quantity_kg)}
+                            Còn {formatKg(selRemKg)}/{formatKg(selectedImp.actual_quantity_kg || selectedImp.quantity_kg)}
                           </span>
                         </span>
                       ) : (
@@ -845,7 +845,7 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
                                         {formatNgay(imp.date)} — {imp.contact_name || 'Khách lẻ'}
                                       </span>
                                       <span className="font-mono text-[11px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
-                                        Còn {formatKg(remKg)} / {formatKg(imp.quantity_kg)}
+                                        Còn {formatKg(remKg)} / {formatKg(imp.actual_quantity_kg || imp.quantity_kg)}
                                       </span>
                                     </div>
                                     <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] truncate">

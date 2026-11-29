@@ -134,12 +134,14 @@ export const NhapPhePage: React.FC<NhapPhePageProps> = ({ actionRef }) => {
   } = useTableControls();
 
   // Form State
+  const actualQtyManuallyEditedRef = React.useRef(false);
   const { formState, openModal, closeModal, handleChange } = useCrudForm<Import>({
     initialData: {
       date: today(),
       material_type: 'Tấm nhựa nano',
       import_type: 'nvl',
       quantity_kg: 0,
+      actual_quantity_kg: 0,
       price_per_kg: 4500,
       payment_status: 'paid',
       processing_status: 'pending',
@@ -153,6 +155,7 @@ export const NhapPhePage: React.FC<NhapPhePageProps> = ({ actionRef }) => {
     (preselectedContactId?: string) => {
       setShowQuickSupplier(false);
       setSelectedAdvanceId('');
+      actualQtyManuallyEditedRef.current = false;
       const matchedSupplier = preselectedContactId
         ? suppliers.find((s) => s.id === preselectedContactId)
         : undefined;
@@ -172,6 +175,7 @@ export const NhapPhePage: React.FC<NhapPhePageProps> = ({ actionRef }) => {
           (importTypeFilter === 'thanh_pham' ? 'Phế thành phẩm' : 'Tấm nhựa nano'),
         import_type: importTypeFilter === 'thanh_pham' ? 'thanh_pham' : 'nvl',
         quantity_kg: 0,
+        actual_quantity_kg: 0,
         price_per_kg: matchedSupplier?.default_price_per_kg || 4500,
         payment_status: isFactorySupplier ? 'unpaid' : 'paid',
         processing_status: 'pending',
@@ -297,11 +301,12 @@ export const NhapPhePage: React.FC<NhapPhePageProps> = ({ actionRef }) => {
 
     const data = formState.data;
     const qty = Number(data.quantity_kg) || 0;
+    const actualQty = Number(data.actual_quantity_kg) || qty;
     const price = Number(data.price_per_kg) || 0;
     const totalAmount = qty * price;
 
     if (qty <= 0) {
-      toast.warning('Vui lòng nhập khối lượng lớn hơn 0 kg');
+      toast.warning('Vui lòng nhập khối lượng công nợ lớn hơn 0 kg');
       return;
     }
 
@@ -333,6 +338,8 @@ export const NhapPhePage: React.FC<NhapPhePageProps> = ({ actionRef }) => {
       if (data.id) {
         await importsService.update(data.id, {
           ...data,
+          quantity_kg: qty,
+          actual_quantity_kg: actualQty,
           import_type: importType,
           contact_name: contactName,
           total_amount: totalAmount,
@@ -354,6 +361,7 @@ export const NhapPhePage: React.FC<NhapPhePageProps> = ({ actionRef }) => {
             data.material_type || (importType === 'thanh_pham' ? 'Phế thành phẩm' : 'Tấm nhựa nano'),
           import_type: importType,
           quantity_kg: qty,
+          actual_quantity_kg: actualQty,
           price_per_kg: price,
           total_amount: totalAmount,
           payment_status: initialPayStatus,
@@ -561,7 +569,15 @@ export const NhapPhePage: React.FC<NhapPhePageProps> = ({ actionRef }) => {
                     onSort={handleSort}
                     align="right"
                   >
-                    Số lượng (kg)
+                    KL công nợ (kg)
+                  </SortableHeader>
+                  <SortableHeader
+                    sortKey="actual_quantity_kg"
+                    sortConfig={sortConfig}
+                    onSort={handleSort}
+                    align="right"
+                  >
+                    KL thực nhận (kg)
                   </SortableHeader>
                   <SortableHeader
                     sortKey="price_per_kg"
@@ -651,6 +667,33 @@ export const NhapPhePage: React.FC<NhapPhePageProps> = ({ actionRef }) => {
                       <td className="td-cell text-right font-mono font-bold text-xs text-[var(--text-primary)]">
                         {formatKg(item.quantity_kg)}
                       </td>
+                      <td className="td-cell text-right font-mono font-bold text-xs">
+                        {(() => {
+                          const actKg = Number(item.actual_quantity_kg || item.quantity_kg) || 0;
+                          const diffKg = Number((actKg - (Number(item.quantity_kg) || 0)).toFixed(2));
+                          return (
+                            <div>
+                              <span
+                                className={cn(
+                                  diffKg > 0 ? 'text-emerald-600 font-black' : 'text-[var(--text-primary)]',
+                                )}
+                              >
+                                {formatKg(actKg)}
+                              </span>
+                              {diffKg !== 0 && (
+                                <span
+                                  className={cn(
+                                    'block text-[10px] font-bold',
+                                    diffKg > 0 ? 'text-emerald-600' : 'text-amber-600',
+                                  )}
+                                >
+                                  ({diffKg > 0 ? `+${formatKg(diffKg)}` : formatKg(diffKg)})
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })()}
+                      </td>
                       <td className="td-cell text-right font-mono text-xs text-[var(--text-muted)]">
                         {formatTien(item.price_per_kg)}
                       </td>
@@ -706,7 +749,20 @@ export const NhapPhePage: React.FC<NhapPhePageProps> = ({ actionRef }) => {
                   value:
                     item.import_type === 'thanh_pham' ? 'Phế Thành phẩm' : item.material_type || 'Phế NVL',
                 },
-                { label: 'Khối lượng', value: formatKg(item.quantity_kg) },
+                { label: 'KL công nợ', value: formatKg(item.quantity_kg) },
+                {
+                  label: 'KL thực nhận',
+                  value: (() => {
+                    const actKg = Number(item.actual_quantity_kg || item.quantity_kg) || 0;
+                    const diffKg = Number((actKg - (Number(item.quantity_kg) || 0)).toFixed(2));
+                    return (
+                      <span className={cn('font-mono font-bold', diffKg > 0 && 'text-emerald-600')}>
+                        {formatKg(actKg)}
+                        {diffKg > 0 ? ` (+${formatKg(diffKg)})` : ''}
+                      </span>
+                    );
+                  })(),
+                },
                 { label: 'Đơn giá', value: `${formatTien(item.price_per_kg)}/kg` },
                 { label: 'Thành tiền', value: formatTien(item.total_amount) },
                 ...(item.vehicle_info ? [{ label: 'Chuyến xe', value: item.vehicle_info }] : []),
@@ -785,10 +841,27 @@ export const NhapPhePage: React.FC<NhapPhePageProps> = ({ actionRef }) => {
                 </>
               )}
               <div>
-                <span className="text-[var(--text-muted)] block font-semibold uppercase">Khối lượng</span>
-                <span className="font-mono font-bold text-sm text-emerald-600">
+                <span className="text-[var(--text-muted)] block font-semibold uppercase">
+                  KL ghi nhận công nợ
+                </span>
+                <span className="font-mono font-bold text-sm text-[var(--text-primary)]">
                   {formatKg(selectedDetail.quantity_kg)}
                 </span>
+              </div>
+              <div>
+                <span className="text-[var(--text-muted)] block font-semibold uppercase">
+                  KL thực tế nhận
+                </span>
+                {(() => {
+                  const actKg = Number(selectedDetail.actual_quantity_kg || selectedDetail.quantity_kg) || 0;
+                  const diffKg = Number((actKg - (Number(selectedDetail.quantity_kg) || 0)).toFixed(2));
+                  return (
+                    <span className="font-mono font-bold text-sm text-emerald-600">
+                      {formatKg(actKg)}
+                      {diffKg > 0 ? ` (+${formatKg(diffKg)})` : ''}
+                    </span>
+                  );
+                })()}
               </div>
               <div>
                 <span className="text-[var(--text-muted)] block font-semibold uppercase">Đơn giá</span>
@@ -848,7 +921,13 @@ export const NhapPhePage: React.FC<NhapPhePageProps> = ({ actionRef }) => {
                       setSelectedDetail(null);
                       setShowQuickSupplier(false);
                       setSelectedAdvanceId('');
-                      openModal(item);
+                      actualQtyManuallyEditedRef.current = Boolean(
+                        item.actual_quantity_kg && item.actual_quantity_kg !== item.quantity_kg,
+                      );
+                      openModal({
+                        ...item,
+                        actual_quantity_kg: item.actual_quantity_kg || item.quantity_kg,
+                      });
                     }}
                     className="btn-primary flex items-center space-x-1.5 text-xs font-bold py-2 px-3 cursor-pointer"
                   >
@@ -1153,8 +1232,8 @@ export const NhapPhePage: React.FC<NhapPhePageProps> = ({ actionRef }) => {
             </FormField>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <FormField label="Khối lượng cân (kg)" required>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <FormField label="KL ghi công nợ (kg)" required>
               <input
                 type="number"
                 inputMode="decimal"
@@ -1164,7 +1243,30 @@ export const NhapPhePage: React.FC<NhapPhePageProps> = ({ actionRef }) => {
                 className="input-field font-mono font-bold"
                 placeholder="0"
                 value={formState.data?.quantity_kg || ''}
-                onChange={(e) => handleChange('quantity_kg', Number(e.target.value))}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  handleChange('quantity_kg', val);
+                  if (!actualQtyManuallyEditedRef.current) {
+                    handleChange('actual_quantity_kg', val);
+                  }
+                }}
+              />
+            </FormField>
+
+            <FormField label="KL thực tế nhận (kg)">
+              <input
+                type="number"
+                inputMode="decimal"
+                min="1"
+                step="any"
+                className="input-field font-mono font-bold text-emerald-600"
+                placeholder="Mặc định = KL công nợ"
+                value={formState.data?.actual_quantity_kg ?? formState.data?.quantity_kg ?? ''}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  actualQtyManuallyEditedRef.current = val > 0;
+                  handleChange('actual_quantity_kg', val);
+                }}
               />
             </FormField>
 
@@ -1183,13 +1285,38 @@ export const NhapPhePage: React.FC<NhapPhePageProps> = ({ actionRef }) => {
           </div>
 
           {/* Computed preview */}
-          <div className="p-3 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-color)] flex justify-between items-center text-xs">
-            <span className="text-[var(--text-muted)] font-semibold">TỔNG TIỀN PHIẾU THU MUA:</span>
-            <span className="font-mono font-black text-sm text-[var(--primary-500)]">
-              {formatTien(
-                (Number(formState.data?.quantity_kg) || 0) * (Number(formState.data?.price_per_kg) || 0),
-              )}
-            </span>
+          <div className="p-3 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-color)] space-y-1 text-xs">
+            <div className="flex justify-between items-center">
+              <span className="text-[var(--text-muted)] font-semibold">
+                TỔNG TIỀN PHIẾU THU MUA (Tính theo KL công nợ):
+              </span>
+              <span className="font-mono font-black text-sm text-[var(--primary-500)]">
+                {formatTien(
+                  (Number(formState.data?.quantity_kg) || 0) * (Number(formState.data?.price_per_kg) || 0),
+                )}
+              </span>
+            </div>
+            {(() => {
+              const billKg = Number(formState.data?.quantity_kg) || 0;
+              const actKg = Number(formState.data?.actual_quantity_kg) || billKg;
+              const diffKg = Number((actKg - billKg).toFixed(2));
+              if (billKg <= 0 || diffKg === 0) return null;
+              return (
+                <div className="flex justify-between items-center pt-1 border-t border-[var(--border-color)]/60">
+                  <span className="text-[var(--text-secondary)]">Chênh lệch phế thực tế nhập kho:</span>
+                  <span
+                    className={cn(
+                      'font-mono font-bold',
+                      diffKg > 0 ? 'text-emerald-600' : 'text-amber-600',
+                    )}
+                  >
+                    {diffKg > 0
+                      ? `+${formatKg(diffKg)} (Dôi thực tế so với công nợ)`
+                      : `${formatKg(diffKg)} (Hụt so với công nợ)`}
+                  </span>
+                </div>
+              );
+            })()}
           </div>
 
           <div className="grid grid-cols-2 gap-3">

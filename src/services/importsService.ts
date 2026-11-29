@@ -14,6 +14,7 @@ type ImportRow = {
   contact_id: string | null;
   contacts: { name: string } | null;
   quantity_kg: number | string | null;
+  actual_quantity_kg?: number | string | null;
   material_type: string | null;
   import_type: Import['import_type'] | null;
   price_per_kg: number | string | null;
@@ -29,7 +30,7 @@ type ImportRow = {
 
 const BASE_COLUMNS =
   'id, date, contact_id, quantity_kg, material_type, import_type, price_per_kg, total_amount, payment_status, processing_status, notes, created_at, contacts(name)';
-const SELECT_COLUMNS = `${BASE_COLUMNS}, collector_name, vehicle_info, supplier_slip_code`;
+const SELECT_COLUMNS = `${BASE_COLUMNS}, collector_name, vehicle_info, supplier_slip_code, actual_quantity_kg`;
 
 let hasCollectionColumns: boolean | null = null;
 
@@ -43,6 +44,7 @@ function getActiveSelectColumns(): string {
 
 function mapRow(item: ImportRow): Import {
   const qty = Number(item.quantity_kg) || 0;
+  const actualQty = Number(item.actual_quantity_kg) || qty;
   const price = Number(item.price_per_kg) || 0;
   return {
     id: item.id,
@@ -50,6 +52,7 @@ function mapRow(item: ImportRow): Import {
     contact_id: item.contact_id ?? undefined,
     contact_name: item.contacts?.name || 'Khách lẻ',
     quantity_kg: qty,
+    actual_quantity_kg: actualQty,
     material_type: item.material_type || 'Tấm nhựa nano',
     import_type: item.import_type || 'nvl',
     price_per_kg: price,
@@ -107,6 +110,7 @@ export const importsService = {
 
   async create(item: Partial<Import>): Promise<Import> {
     const qty = Number(item.quantity_kg) || 0;
+    const actualQty = Number(item.actual_quantity_kg) || qty;
     const price = Number(item.price_per_kg) || 0;
 
     if (qty <= 0) {
@@ -126,6 +130,7 @@ export const importsService = {
     };
 
     if (hasCollectionColumns !== false) {
+      payload.actual_quantity_kg = actualQty;
       payload.collector_name = item.collector_name || 'Anh Hồ';
       if (item.vehicle_info !== undefined) payload.vehicle_info = item.vehicle_info || null;
       if (item.supplier_slip_code !== undefined) payload.supplier_slip_code = item.supplier_slip_code || null;
@@ -140,6 +145,7 @@ export const importsService = {
 
   async update(id: string, item: Partial<Import>): Promise<Import> {
     const qty = Number(item.quantity_kg) || 0;
+    const actualQty = Number(item.actual_quantity_kg) || qty;
     const price = Number(item.price_per_kg) || 0;
 
     if (qty <= 0) {
@@ -159,6 +165,7 @@ export const importsService = {
     };
 
     if (hasCollectionColumns !== false) {
+      payload.actual_quantity_kg = actualQty;
       if ('collector_name' in item) payload.collector_name = item.collector_name || 'Anh Hồ';
       if ('vehicle_info' in item) payload.vehicle_info = item.vehicle_info || null;
       if ('supplier_slip_code' in item) payload.supplier_slip_code = item.supplier_slip_code || null;

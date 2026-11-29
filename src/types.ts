@@ -63,7 +63,10 @@ export interface Import {
   date: string;
   contact_id?: string;
   contact_name?: string;
+  /** Khối lượng ghi nhận công nợ / thanh toán với NCC */
   quantity_kg: number;
+  /** Khối lượng thực tế nhận được tại kho (mặc định bằng quantity_kg nếu không lệch) */
+  actual_quantity_kg?: number;
   material_type: string;
   import_type?: ImportType;
   price_per_kg: number;
