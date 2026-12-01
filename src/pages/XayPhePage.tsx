@@ -291,8 +291,13 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
         });
         toast.success('Đã thêm phiếu xay mới');
       }
+      const savedDate = data.date || today();
       closeModal();
-      refetch();
+      if (savedDate < range.from || savedDate > range.to) {
+        setRange(savedDate < range.from ? savedDate : range.from, savedDate > range.to ? savedDate : range.to);
+      } else {
+        refetch();
+      }
       void refetchAllGrinding();
       void refetchImports();
     } catch (err) {

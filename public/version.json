@@ -1,10 +1,10 @@
 {
-  "version": "2026.11.29-v1",
-  "updatedAt": "29/11/2026 09:25",
-  "title": "Bổ sung cột Khối lượng thực tế nhận khi Nhập phế",
+  "version": "2026.12.01-v1",
+  "updatedAt": "01/12/2026 14:55",
+  "title": "Tự động hiển thị phiếu mới lưu ngoài kỳ & Cảnh báo ngày tương lai",
   "changes": [
-    "Nhập phế liệu: Thêm ô và cột 'KL thực nhận (kg)' bên cạnh 'KL công nợ (kg)' để ghi nhận lượng phế thực tế nhận về kho nhiều hơn lượng tính tiền công nợ.",
-    "Tự động tính chênh lệch: Hiển thị số kg dôi thêm (+... kg) trên bảng Nhập phế, trong khi Tổng tiền công nợ vẫn tính chuẩn theo KL công nợ và Tồn kho / Xay phế nhận đủ theo KL thực nhận.",
-    "Phiếu xay phế mới: Ô Thợ phụ trách xay cho phép chọn trực tiếp từ danh sách nhân viên hoặc gõ nhập tay tự do."
+    "Tự động mở rộng bộ lọc ngày: Khi lưu phiếu Nhập / Xuất / Xay / Chi phí có ngày nằm ngoài khoảng lọc hiện tại (ví dụ chọn nhầm ngày tương lai hoặc ngày cũ), phần mềm tự động mở rộng kỳ hiển thị để phiếu vừa lưu hiện lên ngay.",
+    "Cảnh báo chọn nhầm ngày tương lai: Ô Ngày thu mua sẽ nhắc ngay nếu ngày đang chọn lớn hơn ngày hôm nay.",
+    "Nhập phế liệu: Có thêm cột 'KL thực nhận (kg)' bên cạnh 'KL công nợ (kg)' để ghi nhận lượng phế thực tế nhận về kho."
   ]
 }

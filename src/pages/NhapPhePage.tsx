@@ -388,9 +388,14 @@ export const NhapPhePage: React.FC<NhapPhePageProps> = ({ actionRef }) => {
           toast.success('Đã ghi nhận chuyến thu mua phế mới');
         }
       }
+      const savedDate = data.date || today();
       closeModal();
       setSelectedAdvanceId('');
-      refetch();
+      if (savedDate < range.from || savedDate > range.to) {
+        setRange(savedDate < range.from ? savedDate : range.from, savedDate > range.to ? savedDate : range.to);
+      } else {
+        refetch();
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Lỗi khi lưu phiếu nhập');
       console.error('Lỗi khi lưu phiếu nhập:', err);
@@ -1016,6 +1021,11 @@ export const NhapPhePage: React.FC<NhapPhePageProps> = ({ actionRef }) => {
                 value={formState.data?.date || ''}
                 onChange={(e) => handleChange('date', e.target.value)}
               />
+              {formState.data?.date && formState.data.date > today() && (
+                <p className="mt-1 text-[11px] font-semibold text-amber-600">
+                  ⚠️ Ngày đang chọn ({formatNgay(formState.data.date)}) lớn hơn ngày hôm nay ({formatNgay(today())}) — kiểm tra lại nếu chọn nhầm tháng/ngày.
+                </p>
+              )}
             </FormField>
 
             <FormField label="Người đi thu mua">

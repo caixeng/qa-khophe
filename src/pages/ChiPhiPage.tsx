@@ -200,9 +200,14 @@ export const ChiPhiPage: React.FC = () => {
         description: data.description || '',
         notes: data.notes,
       });
+      const savedDate = data.date || today();
       toast.success('Đã ghi nhận khoản chi phí');
       closeModal();
-      refetchExp();
+      if (savedDate < range.from || savedDate > range.to) {
+        setRange(savedDate < range.from ? savedDate : range.from, savedDate > range.to ? savedDate : range.to);
+      } else {
+        refetchExp();
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Không lưu được khoản chi phí');
       console.error('Lỗi khi lưu chi phí:', err);

@@ -248,9 +248,14 @@ export const XuatPhePage: React.FC<XuatPhePageProps> = ({ actionRef }) => {
         });
         toast.success('Đã thêm phiếu xuất mới');
       }
+      const savedDate = data.date || today();
       closeModal();
       setDirectExportApproved(false);
-      refetch();
+      if (savedDate < range.from || savedDate > range.to) {
+        setRange(savedDate < range.from ? savedDate : range.from, savedDate > range.to ? savedDate : range.to);
+      } else {
+        refetch();
+      }
       void refetchSessions();
       void refetchUnlinkedSessions();
     } catch (err) {
