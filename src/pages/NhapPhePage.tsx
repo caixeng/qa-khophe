@@ -46,6 +46,7 @@ import {
   getSourceCategoryConfig,
 } from '../lib/supplierSources';
 import { sortByDateDesc } from '../lib/storage';
+import { summarizeImportWeightDiscrepancy, getImportWeightStats } from '../lib/operatingMetrics';
 import type { Import, ImportType, PaymentStatus, ProcessingStatus, SourceCategory } from '../types';
 import { today } from '../lib/date';
 
@@ -235,14 +236,22 @@ export const NhapPhePage: React.FC<NhapPhePageProps> = ({ actionRef }) => {
 
   // Thống kê tổng hợp theo bộ lọc hiện tại
   const stats = useMemo(() => {
-    const totalKg = filteredData.reduce((acc, item) => acc + (Number(item.quantity_kg) || 0), 0);
+    const discrepancy = summarizeImportWeightDiscrepancy(filteredData);
     const totalLots = filteredData.length;
     const pendingLots = filteredData.filter((i) => i.processing_status === 'pending').length;
     const unpaidAmount = filteredData
       .filter((i) => i.payment_status === 'unpaid')
       .reduce((acc, item) => acc + (Number(item.total_amount) || 0), 0);
 
-    return { totalKg, totalLots, pendingLots, unpaidAmount };
+    return {
+      totalKg: discrepancy.totalBilledKg,
+      totalActualKg: discrepancy.totalActualKg,
+      totalDiffKg: discrepancy.totalDiffKg,
+      discrepancyLotsCount: discrepancy.discrepancyLotsCount,
+      totalLots,
+      pendingLots,
+      unpaidAmount,
+    };
   }, [filteredData]);
 
   const sortedData = useMemo(() => sortRows(filteredData, sortConfig), [filteredData, sortConfig]);
@@ -440,6 +449,23 @@ export const NhapPhePage: React.FC<NhapPhePageProps> = ({ actionRef }) => {
           <p className="text-sm sm:text-base lg:text-[16px] xl:text-lg font-black font-mono leading-tight tracking-tight text-[var(--text-primary)] whitespace-nowrap">
             {formatKg(stats.totalKg)}
           </p>
+          {stats.discrepancyLotsCount > 0 && (
+            <p className="mt-1 text-[10px] sm:text-[11px] font-mono text-[var(--text-secondary)] truncate">
+              Mình cân: <strong className="text-[var(--text-primary)]">{formatKg(stats.totalActualKg)}</strong>{' '}
+              <span
+                className={cn(
+                  'font-bold',
+                  stats.totalDiffKg > 0
+                    ? 'text-emerald-600'
+                    : stats.totalDiffKg < 0
+                      ? 'text-amber-600'
+                      : 'text-[var(--text-muted)]',
+                )}
+              >
+                ({stats.totalDiffKg > 0 ? `+${formatKg(stats.totalDiffKg)}` : formatKg(stats.totalDiffKg)})
+              </span>
+            </p>
+          )}
         </div>
 
         <div className="card p-2.5 sm:p-3 bg-[var(--bg-surface)] min-w-0">
@@ -674,8 +700,7 @@ export const NhapPhePage: React.FC<NhapPhePageProps> = ({ actionRef }) => {
                       </td>
                       <td className="td-cell text-right font-mono font-bold text-xs">
                         {(() => {
-                          const actKg = Number(item.actual_quantity_kg || item.quantity_kg) || 0;
-                          const diffKg = Number((actKg - (Number(item.quantity_kg) || 0)).toFixed(2));
+                          const { actualKg: actKg, diffKg } = getImportWeightStats(item);
                           return (
                             <div>
                               <span
@@ -758,12 +783,16 @@ export const NhapPhePage: React.FC<NhapPhePageProps> = ({ actionRef }) => {
                 {
                   label: 'KL thực nhận',
                   value: (() => {
-                    const actKg = Number(item.actual_quantity_kg || item.quantity_kg) || 0;
-                    const diffKg = Number((actKg - (Number(item.quantity_kg) || 0)).toFixed(2));
+                    const { actualKg: actKg, diffKg } = getImportWeightStats(item);
                     return (
-                      <span className={cn('font-mono font-bold', diffKg > 0 && 'text-emerald-600')}>
+                      <span
+                        className={cn(
+                          'font-mono font-bold',
+                          diffKg > 0 ? 'text-emerald-600' : diffKg < 0 ? 'text-amber-600' : '',
+                        )}
+                      >
                         {formatKg(actKg)}
-                        {diffKg > 0 ? ` (+${formatKg(diffKg)})` : ''}
+                        {diffKg !== 0 ? ` (${diffKg > 0 ? `+${formatKg(diffKg)}` : formatKg(diffKg)})` : ''}
                       </span>
                     );
                   })(),
@@ -858,12 +887,20 @@ export const NhapPhePage: React.FC<NhapPhePageProps> = ({ actionRef }) => {
                   KL thực tế nhận
                 </span>
                 {(() => {
-                  const actKg = Number(selectedDetail.actual_quantity_kg || selectedDetail.quantity_kg) || 0;
-                  const diffKg = Number((actKg - (Number(selectedDetail.quantity_kg) || 0)).toFixed(2));
+                  const { actualKg: actKg, diffKg } = getImportWeightStats(selectedDetail);
                   return (
-                    <span className="font-mono font-bold text-sm text-emerald-600">
+                    <span
+                      className={cn(
+                        'font-mono font-bold text-sm',
+                        diffKg > 0
+                          ? 'text-emerald-600'
+                          : diffKg < 0
+                            ? 'text-amber-600'
+                            : 'text-[var(--text-primary)]',
+                      )}
+                    >
                       {formatKg(actKg)}
-                      {diffKg > 0 ? ` (+${formatKg(diffKg)})` : ''}
+                      {diffKg !== 0 ? ` (${diffKg > 0 ? `+${formatKg(diffKg)}` : formatKg(diffKg)})` : ''}
                     </span>
                   );
                 })()}

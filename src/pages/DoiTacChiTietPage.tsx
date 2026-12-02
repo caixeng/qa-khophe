@@ -28,6 +28,7 @@ import { importsService } from '../services/importsService';
 import { exportsService } from '../services/exportsService';
 import { paymentsService } from '../services/paymentsService';
 import { computeRemainingWithLegacyStatus } from '../lib/calc';
+import { summarizeImportWeightDiscrepancy, getImportWeightStats } from '../lib/operatingMetrics';
 import { printPhieuNhap, printPhieuXuat } from '../lib/print';
 
 /**
@@ -82,7 +83,10 @@ export const DoiTacChiTietPage: React.FC = () => {
   );
 
   const summary = useMemo(() => {
-    const importKg = myImports.reduce((s, i) => s + (Number(i.quantity_kg) || 0), 0);
+    const discrepancy = summarizeImportWeightDiscrepancy(myImports);
+    const importKg = discrepancy.totalBilledKg;
+    const importActualKg = discrepancy.totalActualKg;
+    const importDiffKg = discrepancy.totalDiffKg;
     const importAmount = myImports.reduce((s, i) => s + (Number(i.total_amount) || 0), 0);
     const exportKg = myExports.reduce((s, e) => s + (Number(e.total_kg) || 0), 0);
     const exportAmount = myExports.reduce((s, e) => s + (Number(e.total_amount) || 0), 0);
@@ -104,7 +108,17 @@ export const DoiTacChiTietPage: React.FC = () => {
         0,
       );
 
-    return { importKg, importAmount, exportKg, exportAmount, payable, receivable };
+    return {
+      importKg,
+      importActualKg,
+      importDiffKg,
+      discrepancyLotsCount: discrepancy.discrepancyLotsCount,
+      importAmount,
+      exportKg,
+      exportAmount,
+      payable,
+      receivable,
+    };
   }, [myImports, myExports, imports, exports, id, paidByImport, paidByExport]);
 
   const loading = cLoading || iLoading || eLoading || piLoading || peLoading;
@@ -261,6 +275,24 @@ export const DoiTacChiTietPage: React.FC = () => {
                   <p className="text-[10px] sm:text-[11px] text-[var(--text-muted)] truncate">
                     {formatTien(summary.importAmount)}
                   </p>
+                  {summary.discrepancyLotsCount > 0 && (
+                    <p className="text-[10px] sm:text-[11px] font-mono text-[var(--text-secondary)] truncate mt-0.5">
+                      Thực cân: {formatKg(summary.importActualKg)}{' '}
+                      <span
+                        className={cn(
+                          'font-bold',
+                          summary.importDiffKg > 0
+                            ? 'text-emerald-600'
+                            : summary.importDiffKg < 0
+                              ? 'text-amber-600'
+                              : '',
+                        )}
+                      >
+                        ({summary.importDiffKg > 0 ? '+' : ''}
+                        {formatKg(summary.importDiffKg)})
+                      </span>
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -331,7 +363,8 @@ export const DoiTacChiTietPage: React.FC = () => {
                         <th scope="col" className="th-cell">
                           Loại phế & Chuyến thu gom
                         </th>
-                        <th className="th-cell text-right">Khối lượng</th>
+                        <th className="th-cell text-right">KL công nợ</th>
+                        <th className="th-cell text-right">KL thực nhận</th>
                         <th className="th-cell text-right">Đơn giá</th>
                         <th className="th-cell text-right">Thành tiền</th>
                         {canSeeFinance && <th className="th-cell text-right">Còn nợ</th>}
@@ -363,6 +396,36 @@ export const DoiTacChiTietPage: React.FC = () => {
                             </td>
                             <td className="td-cell text-right font-mono text-xs font-bold">
                               {formatKg(i.quantity_kg)}
+                            </td>
+                            <td className="td-cell text-right font-mono text-xs font-bold">
+                              {(() => {
+                                const { actualKg: actKg, diffKg } = getImportWeightStats(i);
+                                return (
+                                  <div>
+                                    <span
+                                      className={cn(
+                                        diffKg > 0
+                                          ? 'text-emerald-600'
+                                          : diffKg < 0
+                                            ? 'text-amber-600'
+                                            : 'text-[var(--text-primary)]',
+                                      )}
+                                    >
+                                      {formatKg(actKg)}
+                                    </span>
+                                    {diffKg !== 0 && (
+                                      <span
+                                        className={cn(
+                                          'block text-[10px]',
+                                          diffKg > 0 ? 'text-emerald-600' : 'text-amber-600',
+                                        )}
+                                      >
+                                        ({diffKg > 0 ? `+${formatKg(diffKg)}` : formatKg(diffKg)})
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })()}
                             </td>
                             <td className="td-cell text-right font-mono text-xs">
                               {formatTien(i.price_per_kg)}
@@ -413,7 +476,26 @@ export const DoiTacChiTietPage: React.FC = () => {
                         badge: <StatusBadge status={item.payment_status} />,
                         accentColor: remaining > 0 ? '#f59e0b' : '#10b981',
                         fields: [
-                          { label: 'Khối lượng', value: formatKg(item.quantity_kg) },
+                          { label: 'KL công nợ', value: formatKg(item.quantity_kg) },
+                          {
+                            label: 'KL thực nhận',
+                            value: (() => {
+                              const { actualKg: actKg, diffKg } = getImportWeightStats(item);
+                              return (
+                                <span
+                                  className={cn(
+                                    'font-mono font-bold',
+                                    diffKg > 0 ? 'text-emerald-600' : diffKg < 0 ? 'text-amber-600' : '',
+                                  )}
+                                >
+                                  {formatKg(actKg)}
+                                  {diffKg !== 0
+                                    ? ` (${diffKg > 0 ? `+${formatKg(diffKg)}` : formatKg(diffKg)})`
+                                    : ''}
+                                </span>
+                              );
+                            })(),
+                          },
                           { label: 'Đơn giá', value: `${formatTien(item.price_per_kg)}/kg` },
                           {
                             label: 'Thành tiền',

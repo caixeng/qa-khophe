@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { useEffect, useState, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Download, Package, TrendingUp, DollarSign } from 'lucide-react';
+import { Download, Package, TrendingUp, DollarSign, Scale } from 'lucide-react';
 import { cn, formatTien, formatKg } from '../lib/utils';
 import { PageHeader } from '../components/PageHeader';
 import { KpiCard } from '../components/KpiCard';
@@ -15,7 +15,12 @@ import { useDateRange } from '../hooks/useDateRange';
 import { PeriodFilter } from '../components/PeriodFilter';
 import { useAuth } from '../contexts/auth';
 import { calculateAttendancePay } from '../lib/payroll';
-import { summarizeOperations, calculateUnitCostMetrics } from '../lib/operatingMetrics';
+import {
+  summarizeOperations,
+  calculateUnitCostMetrics,
+  summarizeImportWeightDiscrepancy,
+  getImportWeightStats,
+} from '../lib/operatingMetrics';
 import { computeMassDifference } from '../lib/calc';
 import { importsService } from '../services/importsService';
 import { exportsService } from '../services/exportsService';
@@ -244,6 +249,8 @@ export const BaoCaoPage: React.FC = () => {
     [imports, exports, expenses, attendance],
   );
 
+  const importDiscrepancy = useMemo(() => summarizeImportWeightDiscrepancy(imports), [imports]);
+
   const unitCost = useMemo(
     () =>
       calculateUnitCostMetrics({
@@ -359,7 +366,10 @@ export const BaoCaoPage: React.FC = () => {
         ],
         [],
         ['Chỉ số', 'Giá trị'],
-        ['Tổng sản lượng nhập (kg)', summary.totalImportKg],
+        ['Tổng sản lượng nhập — Họ cân / Công nợ (kg)', summary.totalImportKg],
+        ['Tổng sản lượng nhập — Mình cân / Thực nhận (kg)', importDiscrepancy.totalActualKg],
+        ['Chênh lệch cân nhập (Mình − Họ) (kg)', importDiscrepancy.totalDiffKg],
+        ['% chênh lệch cân nhập', importDiscrepancy.totalDiffPct ?? '—'],
         ['Tổng chi phí mua phế (VNĐ)', summary.totalImportCost],
         ['Tổng sản lượng xuất (kg)', summary.totalExportKg],
         ['Chênh lệch nhập − xuất trong kỳ (kg)', importExportLoss.differenceKg],
@@ -381,18 +391,68 @@ export const BaoCaoPage: React.FC = () => {
       XLSX.utils.book_append_sheet(wb, wsSummary, 'Tổng Quan');
 
       const importRows = [
-        ['Ngày', 'Nhà cung cấp', 'Khối lượng (kg)', 'Đơn giá', 'Thành tiền', 'Thanh toán', 'Xử lý'],
-        ...imports.map((i) => [
-          i.date,
-          i.contact_name || 'Khách lẻ',
-          i.quantity_kg,
-          i.price_per_kg,
-          i.total_amount,
-          i.payment_status,
-          i.processing_status,
-        ]),
+        [
+          'Ngày',
+          'Nhà cung cấp',
+          'KL công nợ / Họ cân (kg)',
+          'KL thực nhận / Mình cân (kg)',
+          'Chênh lệch Mình − Họ (kg)',
+          'Mã phiếu cân NCC',
+          'Đơn giá',
+          'Thành tiền',
+          'Thanh toán',
+          'Xử lý',
+        ],
+        ...imports.map((i) => {
+          const { actualKg, diffKg } = getImportWeightStats(i);
+          return [
+            i.date,
+            i.contact_name || 'Khách lẻ',
+            i.quantity_kg,
+            actualKg,
+            diffKg,
+            i.supplier_slip_code || '',
+            i.price_per_kg,
+            i.total_amount,
+            i.payment_status,
+            i.processing_status,
+          ];
+        }),
       ];
       XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(importRows), 'Nhập phế');
+
+      const discrepancyRows: (string | number)[][] = [
+        ['ĐỐI CHIẾU CÂN NHẬP (HỌ CÂN VS MÌNH CÂN)', `${range.from} – ${range.to}`],
+        [],
+        [
+          'Đơn vị cung cấp (NCC)',
+          'Số chuyến',
+          'Số chuyến có lệch',
+          'Họ cân / KL công nợ (kg)',
+          'Mình cân / KL thực nhận (kg)',
+          'Chênh lệch Mình − Họ (kg)',
+          'Tỷ lệ lệch (%)',
+        ],
+        ...importDiscrepancy.bySupplier.map((row) => [
+          row.name,
+          row.lotsCount,
+          row.discrepancyLotsCount,
+          row.billedKg,
+          row.actualKg,
+          row.diffKg,
+          row.diffPct ?? '—',
+        ]),
+        [
+          'TỔNG CỘNG',
+          importDiscrepancy.totalLots,
+          importDiscrepancy.discrepancyLotsCount,
+          importDiscrepancy.totalBilledKg,
+          importDiscrepancy.totalActualKg,
+          importDiscrepancy.totalDiffKg,
+          importDiscrepancy.totalDiffPct ?? '—',
+        ],
+      ];
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(discrepancyRows), 'Đối chiếu cân nhập');
 
       const exportRows = [
         ['Ngày', 'Khách hàng', 'Số bao', 'Khối lượng (kg)', 'Đơn giá', 'Thành tiền', 'Thanh toán'],
@@ -593,7 +653,11 @@ export const BaoCaoPage: React.FC = () => {
               <KpiCard
                 title="Tổng nhập phế"
                 value={formatKg(summary.totalImportKg)}
-                subtitle={formatTien(summary.totalImportCost)}
+                subtitle={
+                  importDiscrepancy.discrepancyLotsCount > 0
+                    ? `${formatTien(summary.totalImportCost)} · Thực cân ${formatKg(importDiscrepancy.totalActualKg)} (${importDiscrepancy.totalDiffKg > 0 ? '+' : ''}${formatKg(importDiscrepancy.totalDiffKg)})`
+                    : formatTien(summary.totalImportCost)
+                }
                 icon={Package}
                 color="success"
                 trend={pctChange(summary.totalImportKg, previousSummary.totalImportKg) ?? undefined}
@@ -662,6 +726,24 @@ export const BaoCaoPage: React.FC = () => {
                   <p className="mt-1 font-bold tabular-nums">{lossPercent(grindingLoss.differencePct)}</p>
                 </div>
               </div>
+              {importDiscrepancy.discrepancyLotsCount > 0 && (
+                <div className="rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-[var(--text-secondary)]">
+                    Chênh lệch cân nhập (<strong>Mình cân</strong> {formatKg(importDiscrepancy.totalActualKg)} −{' '}
+                    <strong>Họ cân</strong> {formatKg(importDiscrepancy.totalBilledKg)}):
+                  </span>
+                  <span
+                    className={cn(
+                      'font-mono font-bold',
+                      importDiscrepancy.totalDiffKg > 0 ? 'text-emerald-600' : 'text-amber-700 dark:text-amber-400',
+                    )}
+                  >
+                    {importDiscrepancy.totalDiffKg > 0 ? '+' : ''}
+                    {formatKg(importDiscrepancy.totalDiffKg)} ({lossPercent(importDiscrepancy.totalDiffPct)}) ·{' '}
+                    {importDiscrepancy.discrepancyLotsCount} phiếu lệch
+                  </span>
+                </div>
+              )}
               <p className="text-xs leading-relaxed text-[var(--text-muted)]">
                 Tỷ lệ nhập–xuất = (nhập − xuất) / nhập × 100; bao gồm hàng tồn/chưa xay, chưa phải hao hụt
                 thực tế. Hao hụt xay tính trên đầu vào và đầu ra của phiếu xay trong kỳ.
@@ -864,6 +946,209 @@ export const BaoCaoPage: React.FC = () => {
                 color="warning"
               />
             </div>
+
+            <div className="pt-2 border-t border-[var(--border-color)] space-y-4">
+              <div>
+                <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                  Đối chiếu cân nhập cuối kỳ (Họ cân vs Mình cân)
+                </h3>
+                <p className="text-xs text-[var(--text-muted)] mt-1">
+                  So sánh tổng khối lượng ghi công nợ bên bán cân với khối lượng thực tế mình cân lại tại kho
+                  trong kỳ {range.from} – {range.to}.
+                </p>
+              </div>
+              <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+                <KpiCard
+                  title="Họ cân (KL công nợ)"
+                  value={formatKg(importDiscrepancy.totalBilledKg)}
+                  subtitle={`${importDiscrepancy.totalLots} chuyến nhập`}
+                  icon={Package}
+                  color="info"
+                />
+                <KpiCard
+                  title="Mình cân (KL thực nhận)"
+                  value={formatKg(importDiscrepancy.totalActualKg)}
+                  icon={Scale}
+                  color="success"
+                />
+                <KpiCard
+                  title="Chênh lệch (Mình − Họ)"
+                  value={`${importDiscrepancy.totalDiffKg > 0 ? '+' : ''}${formatKg(importDiscrepancy.totalDiffKg)}`}
+                  subtitle={`${importDiscrepancy.discrepancyLotsCount} phiếu có chênh lệch`}
+                  icon={Scale}
+                  color={importDiscrepancy.totalDiffKg < 0 ? 'warning' : 'success'}
+                />
+                <KpiCard
+                  title="% chênh lệch cân nhập"
+                  value={lossPercent(importDiscrepancy.totalDiffPct)}
+                  subtitle="(Mình cân − Họ cân) / Họ cân × 100"
+                  icon={TrendingUp}
+                  color={
+                    importDiscrepancy.totalDiffPct !== null && importDiscrepancy.totalDiffPct < 0
+                      ? 'warning'
+                      : 'primary'
+                  }
+                />
+              </div>
+
+              {importDiscrepancy.bySupplier.length === 0 ? (
+                <p className="py-6 text-center text-xs text-[var(--text-muted)]">
+                  Chưa có phiếu nhập phế nào trong kỳ này.
+                </p>
+              ) : (
+                <>
+                  <div className="hidden overflow-x-auto lg:block">
+                    <table className="w-full text-left border-collapse">
+                      <caption className="sr-only">Đối chiếu cân nhập theo đơn vị cung cấp</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col" className="th-cell">
+                            Đơn vị cung cấp (NCC)
+                          </th>
+                          <th scope="col" className="th-cell text-right">
+                            Số chuyến
+                          </th>
+                          <th scope="col" className="th-cell text-right">
+                            Họ cân (KL công nợ)
+                          </th>
+                          <th scope="col" className="th-cell text-right">
+                            Mình cân (KL thực nhận)
+                          </th>
+                          <th scope="col" className="th-cell text-right">
+                            Chênh lệch (Mình − Họ)
+                          </th>
+                          <th scope="col" className="th-cell text-right">
+                            Tỷ lệ lệch
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {importDiscrepancy.bySupplier.map((row) => (
+                          <tr key={row.key} className="tr-hover">
+                            <td className="td-cell text-xs font-bold text-[var(--text-primary)]">
+                              {row.name}
+                              {row.discrepancyLotsCount > 0 && (
+                                <span className="ml-2 text-[10px] font-medium text-[var(--text-muted)]">
+                                  ({row.discrepancyLotsCount}/{row.lotsCount} phiếu lệch)
+                                </span>
+                              )}
+                            </td>
+                            <td className="td-cell text-right font-mono text-xs">{row.lotsCount}</td>
+                            <td className="td-cell text-right font-mono text-xs">{formatKg(row.billedKg)}</td>
+                            <td className="td-cell text-right font-mono text-xs font-bold">
+                              {formatKg(row.actualKg)}
+                            </td>
+                            <td
+                              className={cn(
+                                'td-cell text-right font-mono text-xs font-bold',
+                                row.diffKg > 0
+                                  ? 'text-emerald-600'
+                                  : row.diffKg < 0
+                                    ? 'text-amber-600'
+                                    : 'text-[var(--text-muted)]',
+                              )}
+                            >
+                              {row.diffKg > 0 ? `+${formatKg(row.diffKg)}` : formatKg(row.diffKg)}
+                            </td>
+                            <td
+                              className={cn(
+                                'td-cell text-right font-mono text-xs font-bold',
+                                row.diffKg > 0
+                                  ? 'text-emerald-600'
+                                  : row.diffKg < 0
+                                    ? 'text-amber-600'
+                                    : 'text-[var(--text-muted)]',
+                              )}
+                            >
+                              {row.diffPct === null
+                                ? '—'
+                                : `${row.diffPct > 0 ? '+' : ''}${row.diffPct.toLocaleString('vi-VN', { maximumFractionDigits: 2 })}%`}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot>
+                        <tr className="border-t-2 border-[var(--border-color)] bg-[var(--bg-subtle)] font-bold">
+                          <td className="td-cell text-xs text-[var(--text-primary)]">Tổng cộng</td>
+                          <td className="td-cell text-right font-mono text-xs">
+                            {importDiscrepancy.totalLots}
+                          </td>
+                          <td className="td-cell text-right font-mono text-xs">
+                            {formatKg(importDiscrepancy.totalBilledKg)}
+                          </td>
+                          <td className="td-cell text-right font-mono text-xs">
+                            {formatKg(importDiscrepancy.totalActualKg)}
+                          </td>
+                          <td
+                            className={cn(
+                              'td-cell text-right font-mono text-xs',
+                              importDiscrepancy.totalDiffKg > 0
+                                ? 'text-emerald-600'
+                                : importDiscrepancy.totalDiffKg < 0
+                                  ? 'text-amber-600'
+                                  : 'text-[var(--text-muted)]',
+                            )}
+                          >
+                            {importDiscrepancy.totalDiffKg > 0
+                              ? `+${formatKg(importDiscrepancy.totalDiffKg)}`
+                              : formatKg(importDiscrepancy.totalDiffKg)}
+                          </td>
+                          <td
+                            className={cn(
+                              'td-cell text-right font-mono text-xs',
+                              importDiscrepancy.totalDiffKg > 0
+                                ? 'text-emerald-600'
+                                : importDiscrepancy.totalDiffKg < 0
+                                  ? 'text-amber-600'
+                                  : 'text-[var(--text-muted)]',
+                            )}
+                          >
+                            {importDiscrepancy.totalDiffPct === null
+                              ? '—'
+                              : `${importDiscrepancy.totalDiffPct > 0 ? '+' : ''}${importDiscrepancy.totalDiffPct.toLocaleString('vi-VN', { maximumFractionDigits: 2 })}%`}
+                          </td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                  <MobileCardList
+                    items={importDiscrepancy.bySupplier.map((row) => ({
+                      id: row.key,
+                      title: row.name,
+                      subtitle: `${row.lotsCount} chuyến${row.discrepancyLotsCount > 0 ? ` • ${row.discrepancyLotsCount} phiếu lệch` : ''}`,
+                      badge: (
+                        <span
+                          className={cn(
+                            'rounded-full px-2 py-1 text-xs font-bold font-mono',
+                            row.diffKg > 0
+                              ? 'bg-emerald-100 text-emerald-700'
+                              : row.diffKg < 0
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-slate-100 text-slate-700',
+                          )}
+                        >
+                          {row.diffKg > 0 ? `+${formatKg(row.diffKg)}` : formatKg(row.diffKg)}
+                        </span>
+                      ),
+                      accentColor: row.diffKg > 0 ? '#10b981' : row.diffKg < 0 ? '#f59e0b' : '#64748b',
+                      fields: [
+                        { label: 'Họ cân (công nợ)', value: formatKg(row.billedKg) },
+                        { label: 'Mình cân (thực nhận)', value: formatKg(row.actualKg) },
+                        {
+                          label: 'Tỷ lệ lệch',
+                          value:
+                            row.diffPct === null
+                              ? '—'
+                              : `${row.diffPct > 0 ? '+' : ''}${row.diffPct.toLocaleString('vi-VN', { maximumFractionDigits: 2 })}%`,
+                        },
+                      ],
+                    }))}
+                    emptyMessage="Chưa có dữ liệu đối chiếu cân nhập"
+                  />
+                </>
+              )}
+            </div>
+
             <div>
               <h3 className="text-sm font-bold text-[var(--text-primary)]">Tỷ lệ hao hụt khi xay theo thợ</h3>
               <p className="text-xs text-[var(--text-muted)] mt-1">

@@ -23,6 +23,10 @@ import { importsService } from '../services/importsService';
 import { settingsService } from '../services/settingsService';
 import { employeesService } from '../services/employeesService';
 import { sortByDateDesc } from '../lib/storage';
+import {
+  allocateGrindingFifo,
+  groupAvailableImportsBySupplier,
+} from '../lib/grindingAllocation';
 import type { Grinding } from '../types';
 import { lossCategoryLabels, type LossCategory } from '../lib/loss';
 import { today } from '../lib/date';
@@ -96,6 +100,8 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
   const inputManuallyEditedRef = React.useRef(false);
   const [lotDropdownOpen, setLotDropdownOpen] = useState(false);
   const [lotSearch, setLotSearch] = useState('');
+  const [selectedSupplierKey, setSelectedSupplierKey] = useState('');
+  const [lotSelectionMode, setLotSelectionMode] = useState<'supplier' | 'specific'>('supplier');
   const lotDropdownRef = React.useRef<HTMLDivElement>(null);
   const [workerDropdownOpen, setWorkerDropdownOpen] = useState(false);
   const workerDropdownRef = React.useRef<HTMLDivElement>(null);
@@ -118,6 +124,8 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
       );
       setLotDropdownOpen(false);
       setLotSearch('');
+      setSelectedSupplierKey('');
+      setLotSelectionMode(formState.data?.id || formState.data?.import_id ? 'specific' : 'supplier');
       setWorkerDropdownOpen(false);
     }
   }, [formState.isOpen, formState.data?.id]);
@@ -247,6 +255,34 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
     ? lotAvailabilityMap[formState.data.import_id]
     : undefined;
 
+  const supplierGroups = useMemo(
+    () => groupAvailableImportsBySupplier(importsList, lotAvailabilityMap),
+    [importsList, lotAvailabilityMap],
+  );
+
+  const selectedSupplierGroup = useMemo(
+    () => supplierGroups.find((g) => g.key === selectedSupplierKey),
+    [supplierGroups, selectedSupplierKey],
+  );
+
+  const fifoPreviewChunks = useMemo(() => {
+    if (formState.data?.id || lotSelectionMode !== 'supplier' || !selectedSupplierGroup) return [];
+    const inputKg = Number(formState.data?.input_qty_kg) || 0;
+    const outputKg = Number(formState.data?.output_qty_kg) || 0;
+    const bags = Number(formState.data?.bags_count) || Math.round(outputKg / kgPerBag);
+    if (inputKg <= 0 || inputKg > selectedSupplierGroup.remainingKg) return [];
+    return allocateGrindingFifo(selectedSupplierGroup.lots, lotAvailabilityMap, inputKg, outputKg, bags);
+  }, [
+    formState.data?.id,
+    formState.data?.input_qty_kg,
+    formState.data?.output_qty_kg,
+    formState.data?.bags_count,
+    lotSelectionMode,
+    selectedSupplierGroup,
+    lotAvailabilityMap,
+    kgPerBag,
+  ]);
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     // Chặn bấm Lưu nhiều lần — mỗi lần bấm thêm là một phiếu trùng.
@@ -260,12 +296,30 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
       return;
     }
 
-    const lotAvail = data.import_id ? lotAvailabilityMap[data.import_id] : undefined;
-    if (lotAvail && inputKg > lotAvail.remainingKg) {
+    if (outputKg > inputKg) {
       toast.warning(
-        `Khối lượng đưa vào (${formatKg(inputKg)}) vượt quá lượng còn lại của lô nhập (${formatKg(lotAvail.remainingKg)})`,
+        `Đầu ra (${formatKg(outputKg)}) không thể lớn hơn đầu vào (${formatKg(inputKg)}). Kiểm tra lại số liệu cân.`,
       );
       return;
+    }
+
+    const useSupplierFifo = !data.id && lotSelectionMode === 'supplier' && !!selectedSupplierGroup;
+
+    if (useSupplierFifo && selectedSupplierGroup) {
+      if (inputKg > selectedSupplierGroup.remainingKg) {
+        toast.warning(
+          `Khối lượng đưa vào (${formatKg(inputKg)}) vượt quá tổng lượng còn lại của ${selectedSupplierGroup.name} (${formatKg(selectedSupplierGroup.remainingKg)})`,
+        );
+        return;
+      }
+    } else {
+      const lotAvail = data.import_id ? lotAvailabilityMap[data.import_id] : undefined;
+      if (lotAvail && inputKg > lotAvail.remainingKg) {
+        toast.warning(
+          `Khối lượng đưa vào (${formatKg(inputKg)}) vượt quá lượng còn lại của lô nhập (${formatKg(lotAvail.remainingKg)})`,
+        );
+        return;
+      }
     }
 
     if (inputKg > outputKg && (!data.loss_category || data.loss_category === 'unclassified')) {
@@ -277,6 +331,42 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
       if (data.id) {
         await grindingService.update(data.id, data);
         toast.success('Đã cập nhật phiếu xay');
+      } else if (useSupplierFifo && selectedSupplierGroup) {
+        const bagsCount = Number(data.bags_count) || Math.round(outputKg / kgPerBag);
+        const chunks = allocateGrindingFifo(
+          selectedSupplierGroup.lots,
+          lotAvailabilityMap,
+          inputKg,
+          outputKg,
+          bagsCount,
+        );
+        if (chunks.length === 0) {
+          toast.warning(
+            `Không đủ tồn khả dụng của ${selectedSupplierGroup.name} để phân bổ ${formatKg(inputKg)}`,
+          );
+          setSaving(false);
+          return;
+        }
+        for (const chunk of chunks) {
+          await grindingService.create({
+            date: data.date || today(),
+            import_id: chunk.importId,
+            input_qty_kg: chunk.inputQtyKg,
+            output_qty_kg: chunk.outputQtyKg,
+            bags_count: chunk.bagsCount,
+            worker: data.worker || 'Hoa',
+            notes: data.notes,
+            loss_category: data.loss_category,
+            loss_notes: data.loss_notes,
+          });
+        }
+        if (chunks.length > 1) {
+          toast.success(
+            `Đã tạo và tự động phân bổ FIFO vào ${chunks.length} lô của ${selectedSupplierGroup.name}`,
+          );
+        } else {
+          toast.success(`Đã thêm phiếu xay mới (lô ${selectedSupplierGroup.name})`);
+        }
       } else {
         await grindingService.create({
           date: data.date || today(),
@@ -303,6 +393,8 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Lỗi khi lưu phiếu xay');
       console.error('Lỗi khi lưu phiếu xay:', err);
+      void refetchAllGrinding();
+      void refetchImports();
     } finally {
       setSaving(false);
     }
@@ -724,169 +816,385 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
             />
           </FormField>
 
-          <FormField label="Lô phế nhập gốc (NVL) — Không bắt buộc">
+          <FormField
+            label={
+              !formState.data?.id && lotSelectionMode === 'supplier'
+                ? 'Chọn Nhà cung cấp (nguồn phế NVL) — Không bắt buộc'
+                : 'Lô phế nhập gốc (NVL) — Không bắt buộc'
+            }
+          >
             <div ref={lotDropdownRef} className="relative">
-              {(() => {
-                const selectedImp = formState.data?.import_id
-                  ? importsById[formState.data.import_id]
-                  : undefined;
-                const selAvail = selectedImp ? lotAvailabilityMap[selectedImp.id] : undefined;
-                const selRemKg = selAvail
-                  ? selAvail.remainingKg
-                  : Number(selectedImp?.quantity_kg) || 0;
-                const q = lotSearch.trim().toLowerCase();
-                const filteredLots = q
-                  ? selectableImports.filter(
-                      (imp) =>
-                        (imp.contact_name || '').toLowerCase().includes(q) ||
-                        (imp.material_type || '').toLowerCase().includes(q) ||
-                        (imp.collector_name || '').toLowerCase().includes(q) ||
-                        formatNgay(imp.date).toLowerCase().includes(q),
-                    )
-                  : selectableImports;
+              {!formState.data?.id && lotSelectionMode === 'supplier' ? (
+                (() => {
+                  const q = lotSearch.trim().toLowerCase();
+                  const filteredGroups = q
+                    ? supplierGroups.filter(
+                        (g) =>
+                          g.name.toLowerCase().includes(q) ||
+                          g.materialTypes.some((m) => m.toLowerCase().includes(q)) ||
+                          g.lots.some((l) => (l.collector_name || '').toLowerCase().includes(q)),
+                      )
+                    : supplierGroups;
 
-                const selectLot = (impId: string) => {
-                  handleChange('import_id', impId);
-                  const currentOut = Number((formState.data as any)?.output_qty_kg) || 0;
-                  if (!inputManuallyEditedRef.current && currentOut > 0) {
-                    handleChange('input_qty_kg' as any, currentOut);
-                  }
-                  setLotDropdownOpen(false);
-                };
+                  const selectSupplier = (key: string) => {
+                    setSelectedSupplierKey(key);
+                    handleChange('import_id', '');
+                    const currentOut = Number((formState.data as any)?.output_qty_kg) || 0;
+                    if (!inputManuallyEditedRef.current && currentOut > 0) {
+                      handleChange('input_qty_kg' as any, currentOut);
+                    }
+                    setLotDropdownOpen(false);
+                  };
 
-                return (
-                  <>
-                    <button
-                      type="button"
-                      aria-label="Chọn lô phế nhập gốc"
-                      onClick={() => setLotDropdownOpen((v) => !v)}
-                      className="input-field w-full flex items-center justify-between gap-2 text-left text-xs py-2 px-3 cursor-pointer"
-                    >
-                      {selectedImp ? (
-                        <span className="truncate font-medium text-[var(--text-primary)]">
-                          {formatNgay(selectedImp.date)} — {selectedImp.contact_name || 'Khách lẻ'}{' '}
-                          <span className="text-[var(--text-secondary)]">
-                            ({selectedImp.material_type})
-                          </span>{' '}
-                          ·{' '}
-                          <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                            Còn {formatKg(selRemKg)}/{formatKg(selectedImp.actual_quantity_kg || selectedImp.quantity_kg)}
-                          </span>
-                        </span>
-                      ) : (
-                        <span className="truncate text-[var(--text-secondary)]">
-                          -- Không chọn lô (Xay gộp / Không rõ lô gốc) --
-                        </span>
-                      )}
-                      <ChevronDown
-                        className={cn(
-                          'w-4 h-4 shrink-0 text-[var(--text-muted)] transition-transform duration-150',
-                          lotDropdownOpen && 'rotate-180',
-                        )}
-                      />
-                    </button>
-
-                    {lotDropdownOpen && (
-                      <div
-                        className="mt-1.5 rounded-xl bg-[var(--bg-surface)] border-2 border-[var(--primary-500)]/40 shadow-lg overflow-hidden"
-                        style={{ backgroundColor: 'var(--bg-surface, #fcf9f2)' }}
+                  return (
+                    <>
+                      <button
+                        type="button"
+                        aria-label="Chọn nhà cung cấp có phế chờ xay"
+                        onClick={() => setLotDropdownOpen((v) => !v)}
+                        className="input-field w-full flex items-center justify-between gap-2 text-left text-xs py-2 px-3 cursor-pointer"
                       >
-                        {selectableImports.length > 3 && (
-                          <div className="p-2 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
-                            <div className="relative">
-                              <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-                              <input
-                                type="text"
-                                value={lotSearch}
-                                onChange={(e) => setLotSearch(e.target.value)}
-                                placeholder="Tìm nhanh NCC, ngày, loại phế..."
-                                className="w-full pl-8 pr-2.5 py-1.5 text-xs rounded-lg bg-[var(--bg-surface)] border border-[var(--border-color)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-emerald-500"
-                              />
-                            </div>
-                          </div>
+                        {selectedSupplierGroup ? (
+                          <span className="truncate font-medium text-[var(--text-primary)]">
+                            {selectedSupplierGroup.name}{' '}
+                            <span className="text-[var(--text-secondary)]">
+                              ({selectedSupplierGroup.lots.length} lô)
+                            </span>{' '}
+                            ·{' '}
+                            <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                              Còn {formatKg(selectedSupplierGroup.remainingKg)}
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="truncate text-[var(--text-secondary)]">
+                            -- Chọn nhà cung cấp (hoặc để trống nếu xay gộp) --
+                          </span>
                         )}
-
-                        <div className="max-h-56 overflow-y-auto overscroll-contain divide-y divide-[var(--border-subtle)] bg-[var(--bg-surface)]">
-                          <button
-                            type="button"
-                            onClick={() => selectLot('')}
-                            className={cn(
-                              'w-full px-3 py-2.5 text-left flex items-center justify-between gap-2 text-xs transition-colors cursor-pointer',
-                              !formState.data?.import_id
-                                ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-semibold'
-                                : 'hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)]',
-                            )}
-                          >
-                            <span>-- Không chọn lô (Xay gộp / Không rõ lô gốc) --</span>
-                            {!formState.data?.import_id && (
-                              <Check className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                            )}
-                          </button>
-
-                          {filteredLots.length === 0 ? (
-                            <div className="px-3 py-4 text-center text-xs text-[var(--text-muted)]">
-                              Không tìm thấy lô phù hợp
-                            </div>
-                          ) : (
-                            filteredLots.map((imp) => {
-                              const avail = lotAvailabilityMap[imp.id];
-                              const remKg = avail ? avail.remainingKg : Number(imp.quantity_kg) || 0;
-                              const isSelected = formState.data?.import_id === imp.id;
-                              return (
-                                <button
-                                  key={imp.id}
-                                  type="button"
-                                  onClick={() => selectLot(imp.id)}
-                                  className={cn(
-                                    'w-full px-3 py-2 text-left transition-colors cursor-pointer flex items-center justify-between gap-2 bg-[var(--bg-surface)]',
-                                    isSelected
-                                      ? 'bg-emerald-500/10'
-                                      : 'hover:bg-[var(--bg-subtle)] active:bg-[var(--bg-subtle)]',
-                                  )}
-                                >
-                                  <div className="min-w-0 flex-1">
-                                    <div className="flex items-center justify-between gap-1.5">
-                                      <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
-                                        {formatNgay(imp.date)} — {imp.contact_name || 'Khách lẻ'}
-                                      </span>
-                                      <span className="font-mono text-[11px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
-                                        Còn {formatKg(remKg)} / {formatKg(imp.actual_quantity_kg || imp.quantity_kg)}
-                                      </span>
-                                    </div>
-                                    <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] truncate">
-                                      <span className="truncate">{imp.material_type}</span>
-                                      {imp.collector_name && (
-                                        <>
-                                          <span>•</span>
-                                          <span className="shrink-0">{imp.collector_name}</span>
-                                        </>
-                                      )}
-                                      {imp.processing_status === 'grinding' ? (
-                                        <span className="ml-auto shrink-0 px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-600 dark:text-blue-400 text-[10px] font-semibold">
-                                          Đang xay
-                                        </span>
-                                      ) : (
-                                        <span className="ml-auto shrink-0 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-400 text-[10px] font-semibold">
-                                          Chờ xay
-                                        </span>
-                                      )}
-                                    </div>
-                                  </div>
-                                  {isSelected && (
-                                    <Check className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                                  )}
-                                </button>
-                              );
-                            })
+                        <ChevronDown
+                          className={cn(
+                            'w-4 h-4 shrink-0 text-[var(--text-muted)] transition-transform duration-150',
+                            lotDropdownOpen && 'rotate-180',
                           )}
+                        />
+                      </button>
+
+                      {lotDropdownOpen && (
+                        <div
+                          className="mt-1.5 rounded-xl bg-[var(--bg-surface)] border-2 border-[var(--primary-500)]/40 shadow-lg overflow-hidden"
+                          style={{ backgroundColor: 'var(--bg-surface, #fcf9f2)' }}
+                        >
+                          {supplierGroups.length > 3 && (
+                            <div className="p-2 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
+                              <div className="relative">
+                                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
+                                <input
+                                  type="text"
+                                  value={lotSearch}
+                                  onChange={(e) => setLotSearch(e.target.value)}
+                                  placeholder="Tìm nhanh nhà cung cấp, loại phế..."
+                                  className="w-full pl-8 pr-2.5 py-1.5 text-xs rounded-lg bg-[var(--bg-surface)] border border-[var(--border-color)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-emerald-500"
+                                />
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="max-h-56 overflow-y-auto overscroll-contain divide-y divide-[var(--border-subtle)] bg-[var(--bg-surface)]">
+                            <button
+                              type="button"
+                              onClick={() => selectSupplier('')}
+                              className={cn(
+                                'w-full px-3 py-2.5 text-left flex items-center justify-between gap-2 text-xs transition-colors cursor-pointer',
+                                !selectedSupplierKey
+                                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-semibold'
+                                  : 'hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)]',
+                              )}
+                            >
+                              <span>-- Không chọn nhà cung cấp (Xay gộp / Không rõ nguồn) --</span>
+                              {!selectedSupplierKey && (
+                                <Check className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                              )}
+                            </button>
+
+                            {filteredGroups.length === 0 ? (
+                              <div className="px-3 py-4 text-center text-xs text-[var(--text-muted)]">
+                                Không tìm thấy nhà cung cấp có phế tồn
+                              </div>
+                            ) : (
+                              filteredGroups.map((group) => {
+                                const isSelected = selectedSupplierKey === group.key;
+                                return (
+                                  <button
+                                    key={group.key}
+                                    type="button"
+                                    onClick={() => selectSupplier(group.key)}
+                                    className={cn(
+                                      'w-full px-3 py-2 text-left transition-colors cursor-pointer flex items-center justify-between gap-2 bg-[var(--bg-surface)]',
+                                      isSelected
+                                        ? 'bg-emerald-500/10'
+                                        : 'hover:bg-[var(--bg-subtle)] active:bg-[var(--bg-subtle)]',
+                                    )}
+                                  >
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex items-center justify-between gap-1.5">
+                                        <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                                          {group.name}
+                                        </span>
+                                        <span className="font-mono text-[11px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
+                                          Còn {formatKg(group.remainingKg)}
+                                        </span>
+                                      </div>
+                                      <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] truncate">
+                                        <span className="truncate">
+                                          {group.materialTypes.join(', ') || 'Phế NVL'}
+                                        </span>
+                                        <span>•</span>
+                                        <span className="shrink-0">{group.lots.length} lô</span>
+                                        <span>•</span>
+                                        <span className="shrink-0">Gần nhất {formatNgay(group.latestDate)}</span>
+                                      </div>
+                                    </div>
+                                    {isSelected && (
+                                      <Check className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                                    )}
+                                  </button>
+                                );
+                              })
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    )}
-                  </>
-                );
-              })()}
+                      )}
+                    </>
+                  );
+                })()
+              ) : (
+                (() => {
+                  const selectedImp = formState.data?.import_id
+                    ? importsById[formState.data.import_id]
+                    : undefined;
+                  const selAvail = selectedImp ? lotAvailabilityMap[selectedImp.id] : undefined;
+                  const selRemKg = selAvail
+                    ? selAvail.remainingKg
+                    : Number(selectedImp?.quantity_kg) || 0;
+                  const q = lotSearch.trim().toLowerCase();
+                  const filteredLots = q
+                    ? selectableImports.filter(
+                        (imp) =>
+                          (imp.contact_name || '').toLowerCase().includes(q) ||
+                          (imp.material_type || '').toLowerCase().includes(q) ||
+                          (imp.collector_name || '').toLowerCase().includes(q) ||
+                          formatNgay(imp.date).toLowerCase().includes(q),
+                      )
+                    : selectableImports;
+
+                  const selectLot = (impId: string) => {
+                    handleChange('import_id', impId);
+                    const currentOut = Number((formState.data as any)?.output_qty_kg) || 0;
+                    if (!inputManuallyEditedRef.current && currentOut > 0) {
+                      handleChange('input_qty_kg' as any, currentOut);
+                    }
+                    setLotDropdownOpen(false);
+                  };
+
+                  return (
+                    <>
+                      <button
+                        type="button"
+                        aria-label="Chọn lô phế nhập gốc"
+                        onClick={() => setLotDropdownOpen((v) => !v)}
+                        className="input-field w-full flex items-center justify-between gap-2 text-left text-xs py-2 px-3 cursor-pointer"
+                      >
+                        {selectedImp ? (
+                          <span className="truncate font-medium text-[var(--text-primary)]">
+                            {formatNgay(selectedImp.date)} — {selectedImp.contact_name || 'Khách lẻ'}{' '}
+                            <span className="text-[var(--text-secondary)]">
+                              ({selectedImp.material_type})
+                            </span>{' '}
+                            ·{' '}
+                            <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                              Còn {formatKg(selRemKg)}/
+                              {formatKg(selectedImp.actual_quantity_kg || selectedImp.quantity_kg)}
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="truncate text-[var(--text-secondary)]">
+                            -- Không chọn lô (Xay gộp / Không rõ lô gốc) --
+                          </span>
+                        )}
+                        <ChevronDown
+                          className={cn(
+                            'w-4 h-4 shrink-0 text-[var(--text-muted)] transition-transform duration-150',
+                            lotDropdownOpen && 'rotate-180',
+                          )}
+                        />
+                      </button>
+
+                      {lotDropdownOpen && (
+                        <div
+                          className="mt-1.5 rounded-xl bg-[var(--bg-surface)] border-2 border-[var(--primary-500)]/40 shadow-lg overflow-hidden"
+                          style={{ backgroundColor: 'var(--bg-surface, #fcf9f2)' }}
+                        >
+                          {selectableImports.length > 3 && (
+                            <div className="p-2 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
+                              <div className="relative">
+                                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
+                                <input
+                                  type="text"
+                                  value={lotSearch}
+                                  onChange={(e) => setLotSearch(e.target.value)}
+                                  placeholder="Tìm nhanh NCC, ngày, loại phế..."
+                                  className="w-full pl-8 pr-2.5 py-1.5 text-xs rounded-lg bg-[var(--bg-surface)] border border-[var(--border-color)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-emerald-500"
+                                />
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="max-h-56 overflow-y-auto overscroll-contain divide-y divide-[var(--border-subtle)] bg-[var(--bg-surface)]">
+                            <button
+                              type="button"
+                              onClick={() => selectLot('')}
+                              className={cn(
+                                'w-full px-3 py-2.5 text-left flex items-center justify-between gap-2 text-xs transition-colors cursor-pointer',
+                                !formState.data?.import_id
+                                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-semibold'
+                                  : 'hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)]',
+                              )}
+                            >
+                              <span>-- Không chọn lô (Xay gộp / Không rõ lô gốc) --</span>
+                              {!formState.data?.import_id && (
+                                <Check className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                              )}
+                            </button>
+
+                            {filteredLots.length === 0 ? (
+                              <div className="px-3 py-4 text-center text-xs text-[var(--text-muted)]">
+                                Không tìm thấy lô phù hợp
+                              </div>
+                            ) : (
+                              filteredLots.map((imp) => {
+                                const avail = lotAvailabilityMap[imp.id];
+                                const remKg = avail ? avail.remainingKg : Number(imp.quantity_kg) || 0;
+                                const isSelected = formState.data?.import_id === imp.id;
+                                return (
+                                  <button
+                                    key={imp.id}
+                                    type="button"
+                                    onClick={() => selectLot(imp.id)}
+                                    className={cn(
+                                      'w-full px-3 py-2 text-left transition-colors cursor-pointer flex items-center justify-between gap-2 bg-[var(--bg-surface)]',
+                                      isSelected
+                                        ? 'bg-emerald-500/10'
+                                        : 'hover:bg-[var(--bg-subtle)] active:bg-[var(--bg-subtle)]',
+                                    )}
+                                  >
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex items-center justify-between gap-1.5">
+                                        <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                                          {formatNgay(imp.date)} — {imp.contact_name || 'Khách lẻ'}
+                                        </span>
+                                        <span className="font-mono text-[11px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
+                                          Còn {formatKg(remKg)} /{' '}
+                                          {formatKg(imp.actual_quantity_kg || imp.quantity_kg)}
+                                        </span>
+                                      </div>
+                                      <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] truncate">
+                                        <span className="truncate">{imp.material_type}</span>
+                                        {imp.collector_name && (
+                                          <>
+                                            <span>•</span>
+                                            <span className="shrink-0">{imp.collector_name}</span>
+                                          </>
+                                        )}
+                                        {imp.processing_status === 'grinding' ? (
+                                          <span className="ml-auto shrink-0 px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-600 dark:text-blue-400 text-[10px] font-semibold">
+                                            Đang xay
+                                          </span>
+                                        ) : (
+                                          <span className="ml-auto shrink-0 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-400 text-[10px] font-semibold">
+                                            Chờ xay
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                    {isSelected && (
+                                      <Check className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                                    )}
+                                  </button>
+                                );
+                              })
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()
+              )}
             </div>
-            {selectedLotAvailability && !lotDropdownOpen && (
+
+            {!formState.data?.id && !lotDropdownOpen && (
+              <div className="mt-1.5 flex items-center justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLotDropdownOpen(false);
+                    setLotSearch('');
+                    if (lotSelectionMode === 'supplier') {
+                      setLotSelectionMode('specific');
+                    } else {
+                      handleChange('import_id', '');
+                      setLotSelectionMode('supplier');
+                    }
+                  }}
+                  className="text-[11px] font-semibold text-[var(--primary-500)] hover:underline cursor-pointer"
+                >
+                  {lotSelectionMode === 'supplier'
+                    ? 'Hoặc chọn đích danh 1 chuyến/lô cụ thể →'
+                    : '← Quay lại chọn theo Nhà cung cấp'}
+                </button>
+              </div>
+            )}
+
+            {!formState.data?.id &&
+              lotSelectionMode === 'supplier' &&
+              selectedSupplierGroup &&
+              !lotDropdownOpen && (
+                <div className="mt-1.5 px-3 py-2 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-color)] space-y-1.5 text-[11px]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[var(--text-secondary)]">
+                      Tổng tồn {selectedSupplierGroup.name} ({selectedSupplierGroup.lots.length} lô):{' '}
+                      <strong className="font-mono text-emerald-700 dark:text-emerald-400">
+                        {formatKg(selectedSupplierGroup.remainingKg)}
+                      </strong>
+                    </span>
+                    {selectedSupplierGroup.remainingKg > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          inputManuallyEditedRef.current = true;
+                          handleChange('input_qty_kg' as any, selectedSupplierGroup.remainingKg);
+                        }}
+                        className="px-2 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 font-semibold transition-colors cursor-pointer"
+                      >
+                        Xay hết tồn NCC ({formatKg(selectedSupplierGroup.remainingKg)})
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-[10px] text-[var(--text-muted)]">
+                    {fifoPreviewChunks.length > 1
+                      ? `Tự động trừ FIFO qua ${fifoPreviewChunks.length} lô: ${fifoPreviewChunks
+                          .map((c) => `${formatNgay(c.importDate)} (${formatKg(c.inputQtyKg)})`)
+                          .join(' + ')}`
+                      : `Hệ thống tự trừ vào lô nhập cũ nhất trước (FIFO): ${selectedSupplierGroup.lots
+                          .map(
+                            (l) =>
+                              `${formatNgay(l.date)} còn ${formatKg(lotAvailabilityMap[l.id]?.remainingKg ?? 0)}`,
+                          )
+                          .join(' · ')}`}
+                  </p>
+                </div>
+              )}
+
+            {lotSelectionMode === 'specific' && selectedLotAvailability && !lotDropdownOpen && (
               <div className="mt-1.5 px-3 py-2 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-color)] flex flex-wrap items-center justify-between gap-2 text-[11px]">
                 <span className="text-[var(--text-secondary)]">
                   Tổng lô gốc:{' '}
@@ -923,9 +1231,13 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
                 required
                 min="1"
                 max={
-                  selectedLotAvailability && selectedLotAvailability.remainingKg > 0
-                    ? selectedLotAvailability.remainingKg
-                    : undefined
+                  !formState.data?.id && lotSelectionMode === 'supplier' && selectedSupplierGroup
+                    ? selectedSupplierGroup.remainingKg > 0
+                      ? selectedSupplierGroup.remainingKg
+                      : undefined
+                    : selectedLotAvailability && selectedLotAvailability.remainingKg > 0
+                      ? selectedLotAvailability.remainingKg
+                      : undefined
                 }
                 step="any"
                 className="input-field font-mono font-bold"

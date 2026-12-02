@@ -9,13 +9,12 @@ interface VersionInfo {
 }
 
 export const CURRENT_VERSION_INFO: VersionInfo = {
-  version: '2026.12.01-v1',
-  updatedAt: '01/12/2026 14:55',
-  title: 'Tự động hiển thị phiếu mới lưu ngoài kỳ & Cảnh báo ngày tương lai',
+  version: '2026.12.02-v1',
+  updatedAt: '02/12/2026 10:25',
+  title: 'Chọn theo Nhà cung cấp khi xay phế & Đối chiếu cân nhập cuối kỳ',
   changes: [
-    'Tự động mở rộng bộ lọc ngày: Khi lưu phiếu Nhập / Xuất / Xay / Chi phí có ngày nằm ngoài khoảng lọc hiện tại (ví dụ chọn nhầm ngày tương lai hoặc ngày cũ), phần mềm tự động mở rộng kỳ hiển thị để phiếu vừa lưu hiện lên ngay.',
-    'Cảnh báo chọn nhầm ngày tương lai: Ô Ngày thu mua sẽ nhắc ngay nếu ngày đang chọn lớn hơn ngày hôm nay.',
-    "Nhập phế liệu: Có thêm cột 'KL thực nhận (kg)' bên cạnh 'KL công nợ (kg)' để ghi nhận lượng phế thực tế nhận về kho.",
+    'Xay phế theo Nhà cung cấp (tự trừ FIFO): Khi ghi phiếu xay mới chỉ cần chọn Nhà cung cấp, không cần chỉ định từng lô theo ngày; hệ thống tự động trừ vào lô nhập cũ nhất trước và tự tách sang lô kế tiếp nếu xay vượt tồn 1 lô.',
+    "Đối chiếu cân nhập (Họ cân vs Mình cân): Bổ sung bảng tổng hợp theo nhà máy/NCC trong Báo cáo → Hao hụt, trang Nhập phế, Chi tiết đối tác và sheet 'Đối chiếu cân nhập' khi Xuất Excel.",
   ],
 };
 
