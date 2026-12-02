@@ -1,0 +1,9 @@
+{
+  "version": "2026.12.02-v1",
+  "updatedAt": "02/12/2026 10:25",
+  "title": "Chọn theo Nhà cung cấp khi xay phế & Đối chiếu cân nhập cuối kỳ",
+  "changes": [
+    "Xay phế theo Nhà cung cấp (tự trừ FIFO): Khi ghi phiếu xay mới chỉ cần chọn Nhà cung cấp, không cần chỉ định từng lô theo ngày; hệ thống tự động trừ vào lô nhập cũ nhất trước và tự tách sang lô kế tiếp nếu xay vượt tồn 1 lô.",
+    "Đối chiếu cân nhập (Họ cân vs Mình cân): Bổ sung bảng tổng hợp theo nhà máy/NCC trong Báo cáo → Hao hụt, trang Nhập phế, Chi tiết đối tác và sheet 'Đối chiếu cân nhập' khi Xuất Excel."
+  ]
+}
