@@ -1,0 +1,9 @@
+{
+  "version": "2026.12.13-v1",
+  "updatedAt": "13/12/2026 08:15",
+  "title": "Lưu gọn 1 phiếu xay duy nhất theo Nhà cung cấp (không tách dòng)",
+  "changes": [
+    "Xay phế theo Nhà cung cấp: Khi chọn nguồn theo Nhà cung cấp, mỗi lần nhập chỉ lưu đúng 1 phiếu xay duy nhất (không tự tách thành 2–4 phiếu rời theo từng lô nhập nữa), dễ đối chiếu trực tiếp với sổ giấy.",
+    "Đã gộp lại toàn bộ các phiếu xay bị tách tự động trước đó về đúng 1 phiếu tổng/mẻ, giữ nguyên chính xác tổng khối lượng và tồn kho."
+  ]
+}
