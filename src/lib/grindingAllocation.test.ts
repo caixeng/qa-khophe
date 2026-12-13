@@ -1,91 +1,69 @@
 import { describe, expect, it } from 'vitest';
-import type { Import } from '../types';
-import {
-  allocateGrindingFifo,
-  groupAvailableImportsBySupplier,
-  type LotAvailability,
-} from './grindingAllocation';
+import type { Contact, Grinding, Import } from '../types';
+import { buildSupplierGrindingOptions } from './grindingAllocation';
 
 function makeImport(overrides: Partial<Import>): Import {
   return {
     id: 'imp-1',
     date: '2026-12-01',
-    contact_id: 'sup-1',
-    contact_name: 'E Hồ',
-    quantity_kg: 1000,
-    actual_quantity_kg: 1000,
+    contact_id: 'sup-sh',
+    contact_name: 'Nhà máy SH',
+    quantity_kg: 10000,
+    actual_quantity_kg: 10000,
     material_type: 'Tấm nhựa nano',
     import_type: 'nvl',
     price_per_kg: 4500,
-    total_amount: 4500000,
+    total_amount: 45000000,
     payment_status: 'paid',
     processing_status: 'pending',
     ...overrides,
   };
 }
 
-describe('grindingAllocation', () => {
-  it('groups available NVL lots by supplier and sorts lots FIFO inside each group', () => {
+describe('buildSupplierGrindingOptions', () => {
+  it('computes supplier remaining NVL stock across both contact_id and import_id grindings', () => {
+    const contacts: Contact[] = [
+      { id: 'sup-sh', name: 'Nhà máy SH', type: 'supplier', is_active: true },
+      { id: 'sup-danh', name: 'A Danh', type: 'supplier', is_active: true },
+      { id: 'cust-1', name: 'Khách mua', type: 'customer', is_active: true },
+    ];
     const imports = [
-      makeImport({ id: 'imp-2', date: '2026-12-28', contact_id: 'sup-ho', contact_name: 'E Hồ', quantity_kg: 7350, actual_quantity_kg: 7350 }),
-      makeImport({ id: 'imp-1', date: '2026-12-24', contact_id: 'sup-ho', contact_name: 'E Hồ', quantity_kg: 2520, actual_quantity_kg: 2520 }),
-      makeImport({ id: 'imp-3', date: '2026-12-26', contact_id: 'sup-danh', contact_name: 'A Danh', quantity_kg: 2250, actual_quantity_kg: 2250 }),
-      makeImport({ id: 'imp-done', date: '2026-12-20', contact_id: 'sup-ho', contact_name: 'E Hồ', processing_status: 'done' }),
-      makeImport({ id: 'imp-tp', date: '2026-12-29', contact_id: 'sup-ho', contact_name: 'E Hồ', import_type: 'thanh_pham' }),
+      makeImport({ id: 'imp-1', date: '2026-12-01', contact_id: 'sup-sh', quantity_kg: 10000, actual_quantity_kg: 10000 }),
+      makeImport({ id: 'imp-2', date: '2026-12-02', contact_id: 'sup-sh', quantity_kg: 15000, actual_quantity_kg: 15000 }),
+      makeImport({ id: 'imp-tp', date: '2026-12-03', contact_id: 'sup-sh', import_type: 'thanh_pham', quantity_kg: 5000 }),
+    ];
+    const grindings: Grinding[] = [
+      // Linked via import_id only (legacy)
+      { id: 'g-1', date: '2026-12-01', import_id: 'imp-1', input_qty_kg: 8000, output_qty_kg: 8000 },
+      // Linked directly via contact_id (no import_id split)
+      { id: 'g-2', date: '2026-12-02', contact_id: 'sup-sh', input_qty_kg: 10272, output_qty_kg: 10272 },
     ];
 
-    const availability: Record<string, LotAvailability> = {
-      'imp-1': { totalKg: 2520, usedKg: 0, remainingKg: 2520 },
-      'imp-2': { totalKg: 7350, usedKg: 0, remainingKg: 7350 },
-      'imp-3': { totalKg: 2250, usedKg: 0, remainingKg: 2250 },
-      'imp-done': { totalKg: 1000, usedKg: 1000, remainingKg: 0 },
-      'imp-tp': { totalKg: 1000, usedKg: 0, remainingKg: 1000 },
-    };
-
-    const groups = groupAvailableImportsBySupplier(imports, availability);
-    expect(groups).toHaveLength(2);
-    expect(groups[0].name).toBe('E Hồ');
-    expect(groups[0].remainingKg).toBe(9870);
-    expect(groups[0].lots.map((l) => l.id)).toEqual(['imp-1', 'imp-2']);
-    expect(groups[1].name).toBe('A Danh');
-    expect(groups[1].remainingKg).toBe(2250);
+    const options = buildSupplierGrindingOptions(imports, grindings, contacts);
+    expect(options).toHaveLength(2);
+    expect(options[0]).toMatchObject({
+      contactId: 'sup-sh',
+      name: 'Nhà máy SH',
+      lotsCount: 2,
+      totalImportedKg: 25000,
+      totalGroundKg: 18272,
+      remainingKg: 6728,
+    });
+    expect(options[1]).toMatchObject({
+      contactId: 'sup-danh',
+      name: 'A Danh',
+      remainingKg: 0,
+    });
   });
 
-  it('allocates grinding input FIFO across multiple lots while preserving output <= input per lot', () => {
-    const lots = [
-      makeImport({ id: 'imp-1', date: '2026-12-24', quantity_kg: 2520, actual_quantity_kg: 2520 }),
-      makeImport({ id: 'imp-2', date: '2026-12-28', quantity_kg: 7350, actual_quantity_kg: 7350 }),
+  it('excludes the currently edited grinding slip from used total', () => {
+    const imports = [makeImport({ id: 'imp-1', contact_id: 'sup-sh', quantity_kg: 10000, actual_quantity_kg: 10000 })];
+    const grindings: Grinding[] = [
+      { id: 'g-1', date: '2026-12-01', contact_id: 'sup-sh', input_qty_kg: 6000, output_qty_kg: 6000 },
     ];
-    const availability: Record<string, LotAvailability> = {
-      'imp-1': { totalKg: 2520, usedKg: 0, remainingKg: 2520 },
-      'imp-2': { totalKg: 7350, usedKg: 0, remainingKg: 7350 },
-    };
 
-    const chunks = allocateGrindingFifo(lots, availability, 6000, 5850, 7);
-    expect(chunks).toHaveLength(2);
-    expect(chunks[0].importId).toBe('imp-1');
-    expect(chunks[0].inputQtyKg).toBe(2520);
-    expect(chunks[1].importId).toBe('imp-2');
-    expect(chunks[1].inputQtyKg).toBe(3480);
-
-    const sumInput = chunks.reduce((s, c) => s + c.inputQtyKg, 0);
-    const sumOutput = chunks.reduce((s, c) => s + c.outputQtyKg, 0);
-    const sumBags = chunks.reduce((s, c) => s + c.bagsCount, 0);
-    expect(sumInput).toBe(6000);
-    expect(sumOutput).toBe(5850);
-    expect(sumBags).toBe(7);
-    for (const c of chunks) {
-      expect(c.outputQtyKg).toBeLessThanOrEqual(c.inputQtyKg);
-      expect(c.outputQtyKg).toBeGreaterThanOrEqual(0);
-    }
-  });
-
-  it('returns empty allocation when input exceeds supplier remaining stock', () => {
-    const lots = [makeImport({ id: 'imp-1', date: '2026-12-24', quantity_kg: 2520 })];
-    const availability: Record<string, LotAvailability> = {
-      'imp-1': { totalKg: 2520, usedKg: 0, remainingKg: 2520 },
-    };
-
-    expect(allocateGrindingFifo(lots, availability, 3000, 2900, 3)).toEqual([]);
+    const options = buildSupplierGrindingOptions(imports, grindings, [], 'g-1');
+    expect(options[0].totalGroundKg).toBe(0);
+    expect(options[0].remainingKg).toBe(10000);
   });
 });

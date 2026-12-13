@@ -90,6 +90,8 @@ export interface Grinding {
   id: string;
   date: string;
   import_id?: string;
+  contact_id?: string;
+  contact_name?: string;
   input_qty_kg?: number;
   output_qty_kg?: number;
   loss_kg?: number;

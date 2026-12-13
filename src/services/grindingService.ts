@@ -10,6 +10,8 @@ type GrindingRow = {
   id: string;
   date: string;
   import_id: string | null;
+  contact_id: string | null;
+  contacts: { name: string } | null;
   input_qty_kg: number | string | null;
   output_qty_kg: number | string | null;
   loss_kg: number | string | null;
@@ -21,7 +23,7 @@ type GrindingRow = {
 };
 
 const SELECT_COLUMNS =
-  'id, date, import_id, input_qty_kg, output_qty_kg, loss_kg, loss_pct, loss_category, loss_notes, bags_count, worker, notes, created_at';
+  'id, date, import_id, contact_id, contacts(name), input_qty_kg, output_qty_kg, loss_kg, loss_pct, loss_category, loss_notes, bags_count, worker, notes, created_at';
 
 function mapRow(item: GrindingRow): Grinding {
   const input = Number(item.input_qty_kg) || 0;
@@ -32,6 +34,8 @@ function mapRow(item: GrindingRow): Grinding {
     loss_notes: item.loss_notes ?? undefined,
     date: item.date,
     import_id: item.import_id ?? undefined,
+    contact_id: item.contact_id ?? undefined,
+    contact_name: item.contacts?.name,
     input_qty_kg: input,
     output_qty_kg: output,
     loss_kg: Number(item.loss_kg) || input - output,
@@ -92,6 +96,7 @@ export const grindingService = {
         .insert({
           date: item.date || today(),
           import_id: item.import_id || null,
+          contact_id: item.contact_id || null,
           input_qty_kg: input,
           output_qty_kg: output,
           bags_count: Number(item.bags_count) || 0,
@@ -119,6 +124,7 @@ export const grindingService = {
     const payload: Record<string, unknown> = {};
     if ('date' in item) payload.date = item.date;
     if ('import_id' in item) payload.import_id = item.import_id || null;
+    if ('contact_id' in item) payload.contact_id = item.contact_id || null;
     if ('input_qty_kg' in item) payload.input_qty_kg = Number(item.input_qty_kg) || 0;
     if ('output_qty_kg' in item) payload.output_qty_kg = Number(item.output_qty_kg) || 0;
     if ('bags_count' in item) payload.bags_count = Number(item.bags_count) || 0;

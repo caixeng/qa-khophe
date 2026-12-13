@@ -20,13 +20,11 @@ import { MobileCardList } from '../components/mobile/MobileCardList';
 import { useDateRange } from '../hooks/useDateRange';
 import { grindingService } from '../services/grindingService';
 import { importsService } from '../services/importsService';
+import { contactsService } from '../services/contactsService';
 import { settingsService } from '../services/settingsService';
 import { employeesService } from '../services/employeesService';
 import { sortByDateDesc } from '../lib/storage';
-import {
-  allocateGrindingFifo,
-  groupAvailableImportsBySupplier,
-} from '../lib/grindingAllocation';
+import { buildSupplierGrindingOptions } from '../lib/grindingAllocation';
 import type { Grinding } from '../types';
 import { lossCategoryLabels, type LossCategory } from '../lib/loss';
 import { today } from '../lib/date';
@@ -54,6 +52,7 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
     () => importsService.getAll({ importType: 'nvl', all: true }),
     [],
   );
+  const { data: contactsList } = useAsyncList(contactsService.getAll, []);
   const { data: employeesList } = useAsyncList(employeesService.getAll, []);
   const { data: kgPerBagData } = useAsyncData(settingsService.getKgPerBag, []);
   const { data: lossThreshold } = useAsyncData(settingsService.getLossWarning, []);
@@ -100,7 +99,7 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
   const inputManuallyEditedRef = React.useRef(false);
   const [lotDropdownOpen, setLotDropdownOpen] = useState(false);
   const [lotSearch, setLotSearch] = useState('');
-  const [selectedSupplierKey, setSelectedSupplierKey] = useState('');
+  const [selectedSupplierId, setSelectedSupplierId] = useState('');
   const [lotSelectionMode, setLotSelectionMode] = useState<'supplier' | 'specific'>('supplier');
   const lotDropdownRef = React.useRef<HTMLDivElement>(null);
   const [workerDropdownOpen, setWorkerDropdownOpen] = useState(false);
@@ -124,8 +123,12 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
       );
       setLotDropdownOpen(false);
       setLotSearch('');
-      setSelectedSupplierKey('');
-      setLotSelectionMode(formState.data?.id || formState.data?.import_id ? 'specific' : 'supplier');
+      const initialContactId =
+        formState.data?.contact_id ||
+        (formState.data?.import_id ? importsById[formState.data.import_id]?.contact_id : '') ||
+        '';
+      setSelectedSupplierId(initialContactId);
+      setLotSelectionMode(formState.data?.import_id ? 'specific' : 'supplier');
       setWorkerDropdownOpen(false);
     }
   }, [formState.isOpen, formState.data?.id]);
@@ -189,6 +192,7 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
         opName.toLowerCase().includes(q) ||
         (item.notes || '').toLowerCase().includes(q) ||
         (item.import_id || '').toLowerCase().includes(q) ||
+        (item.contact_name || '').toLowerCase().includes(q) ||
         (imp?.contact_name || '').toLowerCase().includes(q) ||
         (imp?.material_type || '').toLowerCase().includes(q)
       );
@@ -255,33 +259,21 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
     ? lotAvailabilityMap[formState.data.import_id]
     : undefined;
 
-  const supplierGroups = useMemo(
-    () => groupAvailableImportsBySupplier(importsList, lotAvailabilityMap),
-    [importsList, lotAvailabilityMap],
+  const supplierOptions = useMemo(
+    () =>
+      buildSupplierGrindingOptions(
+        importsList,
+        allGrindingList.length > 0 ? allGrindingList : grindingList,
+        contactsList,
+        formState.data?.id,
+      ),
+    [importsList, allGrindingList, grindingList, contactsList, formState.data?.id],
   );
 
-  const selectedSupplierGroup = useMemo(
-    () => supplierGroups.find((g) => g.key === selectedSupplierKey),
-    [supplierGroups, selectedSupplierKey],
+  const selectedSupplierOption = useMemo(
+    () => supplierOptions.find((g) => g.contactId === selectedSupplierId),
+    [supplierOptions, selectedSupplierId],
   );
-
-  const fifoPreviewChunks = useMemo(() => {
-    if (formState.data?.id || lotSelectionMode !== 'supplier' || !selectedSupplierGroup) return [];
-    const inputKg = Number(formState.data?.input_qty_kg) || 0;
-    const outputKg = Number(formState.data?.output_qty_kg) || 0;
-    const bags = Number(formState.data?.bags_count) || Math.round(outputKg / kgPerBag);
-    if (inputKg <= 0 || inputKg > selectedSupplierGroup.remainingKg) return [];
-    return allocateGrindingFifo(selectedSupplierGroup.lots, lotAvailabilityMap, inputKg, outputKg, bags);
-  }, [
-    formState.data?.id,
-    formState.data?.input_qty_kg,
-    formState.data?.output_qty_kg,
-    formState.data?.bags_count,
-    lotSelectionMode,
-    selectedSupplierGroup,
-    lotAvailabilityMap,
-    kgPerBag,
-  ]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -303,17 +295,14 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
       return;
     }
 
-    const useSupplierFifo = !data.id && lotSelectionMode === 'supplier' && !!selectedSupplierGroup;
+    const chosenImportId = lotSelectionMode === 'specific' ? data.import_id || undefined : undefined;
+    const chosenContactId =
+      lotSelectionMode === 'specific'
+        ? (chosenImportId ? importsById[chosenImportId]?.contact_id : undefined) || undefined
+        : selectedSupplierId || undefined;
 
-    if (useSupplierFifo && selectedSupplierGroup) {
-      if (inputKg > selectedSupplierGroup.remainingKg) {
-        toast.warning(
-          `Khối lượng đưa vào (${formatKg(inputKg)}) vượt quá tổng lượng còn lại của ${selectedSupplierGroup.name} (${formatKg(selectedSupplierGroup.remainingKg)})`,
-        );
-        return;
-      }
-    } else {
-      const lotAvail = data.import_id ? lotAvailabilityMap[data.import_id] : undefined;
+    if (chosenImportId) {
+      const lotAvail = lotAvailabilityMap[chosenImportId];
       if (lotAvail && inputKg > lotAvail.remainingKg) {
         toast.warning(
           `Khối lượng đưa vào (${formatKg(inputKg)}) vượt quá lượng còn lại của lô nhập (${formatKg(lotAvail.remainingKg)})`,
@@ -328,58 +317,28 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
     }
     setSaving(true);
     try {
+      const payload: Partial<Grinding> = {
+        date: data.date || today(),
+        import_id: chosenImportId,
+        contact_id: chosenContactId,
+        input_qty_kg: inputKg,
+        output_qty_kg: outputKg,
+        bags_count: Number(data.bags_count) || Math.round(outputKg / kgPerBag),
+        worker: data.worker || 'Hoa',
+        notes: data.notes,
+        loss_category: data.loss_category,
+        loss_notes: data.loss_notes,
+      };
       if (data.id) {
-        await grindingService.update(data.id, data);
+        await grindingService.update(data.id, payload);
         toast.success('Đã cập nhật phiếu xay');
-      } else if (useSupplierFifo && selectedSupplierGroup) {
-        const bagsCount = Number(data.bags_count) || Math.round(outputKg / kgPerBag);
-        const chunks = allocateGrindingFifo(
-          selectedSupplierGroup.lots,
-          lotAvailabilityMap,
-          inputKg,
-          outputKg,
-          bagsCount,
-        );
-        if (chunks.length === 0) {
-          toast.warning(
-            `Không đủ tồn khả dụng của ${selectedSupplierGroup.name} để phân bổ ${formatKg(inputKg)}`,
-          );
-          setSaving(false);
-          return;
-        }
-        for (const chunk of chunks) {
-          await grindingService.create({
-            date: data.date || today(),
-            import_id: chunk.importId,
-            input_qty_kg: chunk.inputQtyKg,
-            output_qty_kg: chunk.outputQtyKg,
-            bags_count: chunk.bagsCount,
-            worker: data.worker || 'Hoa',
-            notes: data.notes,
-            loss_category: data.loss_category,
-            loss_notes: data.loss_notes,
-          });
-        }
-        if (chunks.length > 1) {
-          toast.success(
-            `Đã tạo và tự động phân bổ FIFO vào ${chunks.length} lô của ${selectedSupplierGroup.name}`,
-          );
-        } else {
-          toast.success(`Đã thêm phiếu xay mới (lô ${selectedSupplierGroup.name})`);
-        }
       } else {
-        await grindingService.create({
-          date: data.date || today(),
-          import_id: data.import_id,
-          input_qty_kg: inputKg,
-          output_qty_kg: outputKg,
-          bags_count: Number(data.bags_count) || Math.round(outputKg / kgPerBag),
-          worker: data.worker || 'Hoa',
-          notes: data.notes,
-          loss_category: data.loss_category,
-          loss_notes: data.loss_notes,
-        });
-        toast.success('Đã thêm phiếu xay mới');
+        await grindingService.create(payload);
+        toast.success(
+          selectedSupplierOption && lotSelectionMode === 'supplier'
+            ? `Đã thêm phiếu xay mới (${selectedSupplierOption.name})`
+            : 'Đã thêm phiếu xay mới',
+        );
       }
       const savedDate = data.date || today();
       closeModal();
@@ -571,7 +530,7 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
                         {item.import_id ? (
                           <div>
                             <span className="font-bold text-[var(--text-primary)]">
-                              {importsById[item.import_id]?.contact_name || 'Lô nhập'}
+                              {importsById[item.import_id]?.contact_name || item.contact_name || 'Lô nhập'}
                             </span>
                             <span className="block font-mono text-[11px] text-[var(--primary-500)]">
                               {importsById[item.import_id]?.date
@@ -582,9 +541,14 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
                                 : ''}
                             </span>
                           </div>
+                        ) : item.contact_name ? (
+                          <div>
+                            <span className="font-bold text-[var(--text-primary)]">{item.contact_name}</span>
+                            <span className="block text-[11px] text-[var(--text-muted)]">Theo nhà cung cấp</span>
+                          </div>
                         ) : (
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
-                            Chưa gắn lô
+                            Chưa gắn nguồn
                           </span>
                         )}
                       </td>
@@ -649,8 +613,8 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
           items={pageItems.map((item) => {
             const imp = item.import_id ? importsById[item.import_id] : undefined;
             const lotText = imp
-              ? `${imp.contact_name || 'Khách lẻ'}${imp.date ? ` (${formatNgay(imp.date)})` : ''}`
-              : 'Lô vãng lai';
+              ? `${imp.contact_name || item.contact_name || 'Khách lẻ'}${imp.date ? ` (${formatNgay(imp.date)})` : ''}`
+              : item.contact_name || 'Lô vãng lai';
             return {
               id: item.id,
               title: `Xay ${formatKg(item.output_qty_kg || 0)}`,
@@ -705,10 +669,19 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
                     {detailImp ? (
                       <div>
                         <span className="font-bold text-sm text-[var(--primary-500)] block leading-snug">
-                          {detailImp.contact_name || 'Khách lẻ'}
+                          {detailImp.contact_name || selectedDetail.contact_name || 'Khách lẻ'}
                         </span>
                         <span className="text-[11px] text-[var(--text-secondary)] block">
                           {formatNgay(detailImp.date)} · {detailImp.material_type}
+                        </span>
+                      </div>
+                    ) : selectedDetail.contact_name ? (
+                      <div>
+                        <span className="font-bold text-sm text-[var(--primary-500)] block leading-snug">
+                          {selectedDetail.contact_name}
+                        </span>
+                        <span className="text-[11px] text-[var(--text-secondary)] block">
+                          Ghi nhận theo nhà cung cấp
                         </span>
                       </div>
                     ) : (
@@ -818,27 +791,27 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
 
           <FormField
             label={
-              !formState.data?.id && lotSelectionMode === 'supplier'
+              lotSelectionMode === 'supplier'
                 ? 'Chọn Nhà cung cấp (nguồn phế NVL) — Không bắt buộc'
                 : 'Lô phế nhập gốc (NVL) — Không bắt buộc'
             }
           >
             <div ref={lotDropdownRef} className="relative">
-              {!formState.data?.id && lotSelectionMode === 'supplier' ? (
+              {lotSelectionMode === 'supplier' ? (
                 (() => {
                   const q = lotSearch.trim().toLowerCase();
-                  const filteredGroups = q
-                    ? supplierGroups.filter(
-                        (g) =>
-                          g.name.toLowerCase().includes(q) ||
-                          g.materialTypes.some((m) => m.toLowerCase().includes(q)) ||
-                          g.lots.some((l) => (l.collector_name || '').toLowerCase().includes(q)),
+                  const filteredSuppliers = q
+                    ? supplierOptions.filter(
+                        (s) =>
+                          s.name.toLowerCase().includes(q) ||
+                          s.materialTypes.some((m) => m.toLowerCase().includes(q)),
                       )
-                    : supplierGroups;
+                    : supplierOptions;
 
-                  const selectSupplier = (key: string) => {
-                    setSelectedSupplierKey(key);
+                  const selectSupplier = (contactId: string) => {
+                    setSelectedSupplierId(contactId);
                     handleChange('import_id', '');
+                    handleChange('contact_id', contactId);
                     const currentOut = Number((formState.data as any)?.output_qty_kg) || 0;
                     if (!inputManuallyEditedRef.current && currentOut > 0) {
                       handleChange('input_qty_kg' as any, currentOut);
@@ -854,16 +827,18 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
                         onClick={() => setLotDropdownOpen((v) => !v)}
                         className="input-field w-full flex items-center justify-between gap-2 text-left text-xs py-2 px-3 cursor-pointer"
                       >
-                        {selectedSupplierGroup ? (
+                        {selectedSupplierOption ? (
                           <span className="truncate font-medium text-[var(--text-primary)]">
-                            {selectedSupplierGroup.name}{' '}
-                            <span className="text-[var(--text-secondary)]">
-                              ({selectedSupplierGroup.lots.length} lô)
-                            </span>{' '}
-                            ·{' '}
-                            <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                              Còn {formatKg(selectedSupplierGroup.remainingKg)}
-                            </span>
+                            {selectedSupplierOption.name}
+                            {selectedSupplierOption.remainingKg > 0 && (
+                              <>
+                                {' '}
+                                ·{' '}
+                                <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                                  Còn {formatKg(selectedSupplierOption.remainingKg)}
+                                </span>
+                              </>
+                            )}
                           </span>
                         ) : (
                           <span className="truncate text-[var(--text-secondary)]">
@@ -883,7 +858,7 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
                           className="mt-1.5 rounded-xl bg-[var(--bg-surface)] border-2 border-[var(--primary-500)]/40 shadow-lg overflow-hidden"
                           style={{ backgroundColor: 'var(--bg-surface, #fcf9f2)' }}
                         >
-                          {supplierGroups.length > 3 && (
+                          {supplierOptions.length > 3 && (
                             <div className="p-2 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
                               <div className="relative">
                                 <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
@@ -904,29 +879,29 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
                               onClick={() => selectSupplier('')}
                               className={cn(
                                 'w-full px-3 py-2.5 text-left flex items-center justify-between gap-2 text-xs transition-colors cursor-pointer',
-                                !selectedSupplierKey
+                                !selectedSupplierId
                                   ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-semibold'
                                   : 'hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)]',
                               )}
                             >
                               <span>-- Không chọn nhà cung cấp (Xay gộp / Không rõ nguồn) --</span>
-                              {!selectedSupplierKey && (
+                              {!selectedSupplierId && (
                                 <Check className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                               )}
                             </button>
 
-                            {filteredGroups.length === 0 ? (
+                            {filteredSuppliers.length === 0 ? (
                               <div className="px-3 py-4 text-center text-xs text-[var(--text-muted)]">
-                                Không tìm thấy nhà cung cấp có phế tồn
+                                Không tìm thấy nhà cung cấp phù hợp
                               </div>
                             ) : (
-                              filteredGroups.map((group) => {
-                                const isSelected = selectedSupplierKey === group.key;
+                              filteredSuppliers.map((sup) => {
+                                const isSelected = selectedSupplierId === sup.contactId;
                                 return (
                                   <button
-                                    key={group.key}
+                                    key={sup.contactId}
                                     type="button"
-                                    onClick={() => selectSupplier(group.key)}
+                                    onClick={() => selectSupplier(sup.contactId)}
                                     className={cn(
                                       'w-full px-3 py-2 text-left transition-colors cursor-pointer flex items-center justify-between gap-2 bg-[var(--bg-surface)]',
                                       isSelected
@@ -937,20 +912,39 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
                                     <div className="min-w-0 flex-1">
                                       <div className="flex items-center justify-between gap-1.5">
                                         <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
-                                          {group.name}
+                                          {sup.name}
                                         </span>
-                                        <span className="font-mono text-[11px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
-                                          Còn {formatKg(group.remainingKg)}
+                                        <span
+                                          className={cn(
+                                            'font-mono text-[11px] font-bold shrink-0',
+                                            sup.remainingKg > 0
+                                              ? 'text-emerald-600 dark:text-emerald-400'
+                                              : 'text-[var(--text-muted)]',
+                                          )}
+                                        >
+                                          {sup.remainingKg > 0
+                                            ? `Còn ${formatKg(sup.remainingKg)}`
+                                            : sup.lotsCount > 0
+                                              ? 'Hết tồn sổ'
+                                              : 'Chưa có lô'}
                                         </span>
                                       </div>
                                       <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] truncate">
                                         <span className="truncate">
-                                          {group.materialTypes.join(', ') || 'Phế NVL'}
+                                          {sup.materialTypes.join(', ') || 'Phế NVL'}
                                         </span>
-                                        <span>•</span>
-                                        <span className="shrink-0">{group.lots.length} lô</span>
-                                        <span>•</span>
-                                        <span className="shrink-0">Gần nhất {formatNgay(group.latestDate)}</span>
+                                        {sup.lotsCount > 0 && (
+                                          <>
+                                            <span>•</span>
+                                            <span className="shrink-0">{sup.lotsCount} chuyến nhập</span>
+                                          </>
+                                        )}
+                                        {sup.latestDate && (
+                                          <>
+                                            <span>•</span>
+                                            <span className="shrink-0">Gần nhất {formatNgay(sup.latestDate)}</span>
+                                          </>
+                                        )}
                                       </div>
                                     </div>
                                     {isSelected && (
@@ -1131,7 +1125,7 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
               )}
             </div>
 
-            {!formState.data?.id && !lotDropdownOpen && (
+            {!lotDropdownOpen && (
               <div className="mt-1.5 flex items-center justify-end">
                 <button
                   type="button"
@@ -1154,45 +1148,37 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
               </div>
             )}
 
-            {!formState.data?.id &&
-              lotSelectionMode === 'supplier' &&
-              selectedSupplierGroup &&
-              !lotDropdownOpen && (
-                <div className="mt-1.5 px-3 py-2 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-color)] space-y-1.5 text-[11px]">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[var(--text-secondary)]">
-                      Tổng tồn {selectedSupplierGroup.name} ({selectedSupplierGroup.lots.length} lô):{' '}
-                      <strong className="font-mono text-emerald-700 dark:text-emerald-400">
-                        {formatKg(selectedSupplierGroup.remainingKg)}
-                      </strong>
+            {lotSelectionMode === 'supplier' && selectedSupplierOption && !lotDropdownOpen && (
+              <div className="mt-1.5 px-3 py-2 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-color)] space-y-1 text-[11px]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[var(--text-secondary)]">
+                    Tồn NVL {selectedSupplierOption.name}:{' '}
+                    <strong className="font-mono text-emerald-700 dark:text-emerald-400">
+                      {formatKg(selectedSupplierOption.remainingKg)}
+                    </strong>{' '}
+                    <span className="text-[var(--text-muted)]">
+                      (Nhập {formatKg(selectedSupplierOption.totalImportedKg)} · Đã xay{' '}
+                      {formatKg(selectedSupplierOption.totalGroundKg)})
                     </span>
-                    {selectedSupplierGroup.remainingKg > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          inputManuallyEditedRef.current = true;
-                          handleChange('input_qty_kg' as any, selectedSupplierGroup.remainingKg);
-                        }}
-                        className="px-2 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 font-semibold transition-colors cursor-pointer"
-                      >
-                        Xay hết tồn NCC ({formatKg(selectedSupplierGroup.remainingKg)})
-                      </button>
-                    )}
-                  </div>
-                  <p className="text-[10px] text-[var(--text-muted)]">
-                    {fifoPreviewChunks.length > 1
-                      ? `Tự động trừ FIFO qua ${fifoPreviewChunks.length} lô: ${fifoPreviewChunks
-                          .map((c) => `${formatNgay(c.importDate)} (${formatKg(c.inputQtyKg)})`)
-                          .join(' + ')}`
-                      : `Hệ thống tự trừ vào lô nhập cũ nhất trước (FIFO): ${selectedSupplierGroup.lots
-                          .map(
-                            (l) =>
-                              `${formatNgay(l.date)} còn ${formatKg(lotAvailabilityMap[l.id]?.remainingKg ?? 0)}`,
-                          )
-                          .join(' · ')}`}
-                  </p>
+                  </span>
+                  {selectedSupplierOption.remainingKg > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        inputManuallyEditedRef.current = true;
+                        handleChange('input_qty_kg' as any, selectedSupplierOption.remainingKg);
+                      }}
+                      className="px-2 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 font-semibold transition-colors cursor-pointer"
+                    >
+                      Xay hết tồn ({formatKg(selectedSupplierOption.remainingKg)})
+                    </button>
+                  )}
                 </div>
-              )}
+                <p className="text-[10px] text-[var(--text-muted)]">
+                  Lưu gọn thành 1 phiếu xay duy nhất cho {selectedSupplierOption.name}, không tách nhỏ theo từng lô.
+                </p>
+              </div>
+            )}
 
             {lotSelectionMode === 'specific' && selectedLotAvailability && !lotDropdownOpen && (
               <div className="mt-1.5 px-3 py-2 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-color)] flex flex-wrap items-center justify-between gap-2 text-[11px]">
@@ -1231,13 +1217,11 @@ export const XayPhePage: React.FC<XayPhePageProps> = ({ actionRef }) => {
                 required
                 min="1"
                 max={
-                  !formState.data?.id && lotSelectionMode === 'supplier' && selectedSupplierGroup
-                    ? selectedSupplierGroup.remainingKg > 0
-                      ? selectedSupplierGroup.remainingKg
-                      : undefined
-                    : selectedLotAvailability && selectedLotAvailability.remainingKg > 0
-                      ? selectedLotAvailability.remainingKg
-                      : undefined
+                  lotSelectionMode === 'specific' &&
+                  selectedLotAvailability &&
+                  selectedLotAvailability.remainingKg > 0
+                    ? selectedLotAvailability.remainingKg
+                    : undefined
                 }
                 step="any"
                 className="input-field font-mono font-bold"
